@@ -45,7 +45,7 @@ allowBuilds:
 
 catalog:
   # Framework
-  next: 16.4.2
+  next: 16.4.6
   react: 19.3.1
   react-dom: 19.3.1
 
@@ -54,7 +54,7 @@ catalog:
   # The major follows the Node major the images and the build run on, so the compiler describes the
   # runtime that ships rather than one that does not.
   "@types/node": 24.19.2
-  "@types/react": 19.3.0
+  "@types/react": 19.3.3
   "@types/react-dom": 19.3.0
 
   # Presentation
@@ -80,7 +80,7 @@ catalog:
 
   # Quality
   eslint: 10.13.0
-  "@next/eslint-plugin-next": 16.4.2
+  "@next/eslint-plugin-next": 16.4.6
   eslint-plugin-react-hooks: 7.1.1
   eslint-plugin-jsx-a11y: 6.10.2
   typescript-eslint: 8.72.0

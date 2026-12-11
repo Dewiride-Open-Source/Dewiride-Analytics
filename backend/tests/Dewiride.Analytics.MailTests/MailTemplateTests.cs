@@ -10,6 +10,13 @@ public sealed class MailTemplateTests
 {
     private static readonly Recipient Somebody = new("reader@example.com", "Jagdish");
 
+    /// <summary>The two lines a website is measured with, as the dashboard writes them.</summary>
+    private static readonly string[] CodeLines =
+    [
+        """<script defer src="https://analytics.example.com/dw.js" data-site="0190d1c4-6e7a-7b3e-9f00-5a1c2b3d4e5f"></script>""",
+        """<noscript><img src="https://analytics.example.com/collect/pixel.gif?site=0190d1c4-6e7a-7b3e-9f00-5a1c2b3d4e5f" referrerpolicy="no-referrer-when-downgrade" alt="" width="1" height="1" style="position:absolute"></noscript>""",
+    ];
+
     /// <summary>
     /// The plainest message there is: a greeting, a paragraph, and one thing to do.
     /// </summary>
@@ -86,6 +93,7 @@ public sealed class MailTemplateTests
                 Preheader = "<img src=x onerror=alert(1)>",
                 Paragraphs = ["A paragraph with <i>markup</i> in it."],
                 Facts = [new MailFact("<th>", "<td>")],
+                Code = ["<noscript><iframe src=x></iframe></noscript>"],
                 Action = "Press <this>",
                 Link = "https://analytics.example.com/app?a=1&b=2",
                 Footnotes = ["<footer>"],
@@ -100,9 +108,76 @@ public sealed class MailTemplateTests
         message.Html.Should().NotContain("<i>markup</i>");
         message.Html.Should().NotContain("<th>");
         message.Html.Should().NotContain("<footer>");
+        message.Html.Should().NotContain("<noscript>");
+        message.Html.Should().NotContain("<iframe");
         message.Html.Should().Contain("&lt;script&gt;");
         message.Html.Should().Contain("a=1&amp;b=2");
     }
+
+    /// <summary>
+    /// A message carrying lines to paste, which is the shape a welcome with a tracking code takes.
+    /// </summary>
+    [Fact]
+    public void Message_with_lines_to_copy() =>
+        Snapshot.Matches(MailReport.Render(MailTemplate.Compose(
+            Somebody,
+            "example:5",
+            new MailContent
+            {
+                Subject = "Start measuring example.com",
+                Preheader = "Two lines on your website, and the visits start arriving.",
+                Paragraphs = ["Paste these two lines into example.com once."],
+                Code = CodeLines,
+                Action = "Open your dashboard",
+                Link = "https://analytics.example.com/app",
+                Footnotes = ["On WordPress, our plugin adds them for you."],
+            })));
+
+    /// <summary>
+    /// The lines reach a plain-text reader exactly as written, each on a line of its own.
+    /// </summary>
+    /// <remarks>
+    /// Asserted directly rather than left to the approved file, because the failure is invisible in
+    /// it: a margin in front of a line reads as tidy layout and is copied into somebody's website.
+    /// </remarks>
+    [Fact]
+    public void Lines_to_copy_reach_plain_text_exactly_as_written()
+    {
+        var message = MailTemplate.Compose(
+            Somebody,
+            "example:6",
+            new MailContent
+            {
+                Subject = "Anything",
+                Preheader = "Anything.",
+                Paragraphs = ["Anything."],
+                Code = CodeLines,
+                Action = "Go",
+                Link = "https://analytics.example.com/app",
+            });
+
+        var lines = message.PlainText.Split(Environment.NewLine);
+
+        lines.Should().ContainInConsecutiveOrder(CodeLines);
+        message.Html.Should().Contain(
+            "&lt;script defer src=&quot;https://analytics.example.com/dw.js&quot;");
+    }
+
+    /// <summary>A message with nothing to copy has no panel for it.</summary>
+    [Fact]
+    public void A_message_with_nothing_to_copy_has_no_panel_for_it() =>
+        MailTemplate.Compose(
+                Somebody,
+                "example:7",
+                new MailContent
+                {
+                    Subject = "Anything",
+                    Preheader = "Anything.",
+                    Paragraphs = ["Anything."],
+                    Action = "Go",
+                    Link = "https://analytics.example.com/app",
+                })
+            .Html.Should().NotContain("class=\"dw-panel-pad dw-code\"");
 
     /// <summary>
     /// The subject a reader sees is the subject the message was composed with.

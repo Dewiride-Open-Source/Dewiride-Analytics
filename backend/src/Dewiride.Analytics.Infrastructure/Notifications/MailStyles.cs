@@ -73,6 +73,7 @@ internal static class MailStyles
         (".dw-heading", $"color:{MailPalette.DarkText} !important;"),
         (".dw-text", $"color:{MailPalette.DarkText} !important;"),
         (".dw-figure", $"color:{MailPalette.DarkText} !important;"),
+        (".dw-code", $"color:{MailPalette.DarkText} !important;"),
         (".dw-muted", $"color:{MailPalette.DarkMuted} !important;"),
         (".dw-subtle", $"color:{MailPalette.DarkSubtle} !important;"),
         (".dw-rule", $"border-color:{MailPalette.DarkBorder} !important;"),

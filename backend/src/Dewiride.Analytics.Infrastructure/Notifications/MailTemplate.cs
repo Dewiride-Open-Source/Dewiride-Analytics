@@ -125,6 +125,7 @@ public static class MailTemplate
             lines.Add(paragraph);
         }
 
+        AppendCode(lines, content.Code);
         AppendFacts(lines, content.Facts);
 
         lines.Add(string.Empty);
@@ -143,6 +144,24 @@ public static class MailTemplate
         lines.Add($"Sent to {to.Address} about the account it is used for.");
 
         return string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>
+    /// The lines to copy, each on a line of its own and with nothing added in front of it.
+    /// </summary>
+    /// <remarks>
+    /// Not indented as the figures are. Whatever is put before a line here is copied with it, and a
+    /// line pasted with a margin it never had is not the line it was.
+    /// </remarks>
+    private static void AppendCode(List<string> lines, IReadOnlyList<string> code)
+    {
+        if (code.Count == 0)
+        {
+            return;
+        }
+
+        lines.Add(string.Empty);
+        lines.AddRange(code);
     }
 
     /// <summary>The figures, with their names padded so the values line up under one another.</summary>
@@ -193,6 +212,7 @@ public static class MailTemplate
                         <h1 class="dw-heading" style="margin:0 0 20px;font-family:{BodyFont};font-size:25px;line-height:33px;font-weight:600;letter-spacing:-0.02em;color:{MailPalette.Text};">{subject}</h1>
                         <p class="dw-text" style="margin:0 0 18px;font-family:{BodyFont};font-size:16px;line-height:25px;color:{MailPalette.Text};">Hi {WebUtility.HtmlEncode(to.Greeting)},</p>
                         {Paragraphs(content.Paragraphs)}
+                        {CodeBlock(content.Code)}
                         {FactRows(content.Facts)}
                         {Button(content.Action, link)}
                         <p class="dw-subtle" style="margin:0;font-family:{BodyFont};font-size:13px;line-height:21px;color:{MailPalette.Subtle};word-break:break-word;overflow-wrap:anywhere;">Or copy this into your browser:<br><a href="{link}" class="dw-link" style="color:{MailPalette.AccentText};text-decoration:underline;">{link}</a></p>
@@ -230,6 +250,31 @@ public static class MailTemplate
     private static string Paragraphs(IReadOnlyList<string> paragraphs) =>
         string.Concat(paragraphs.Select(paragraph =>
             $"""<p class="dw-text" style="margin:0 0 18px;font-family:{BodyFont};font-size:16px;line-height:25px;color:{MailPalette.Text};">{WebUtility.HtmlEncode(paragraph)}</p>"""));
+
+    /// <summary>
+    /// The lines to copy, on a panel of their own in the face the figures are set in.
+    /// </summary>
+    /// <remarks>
+    /// Each line ends with a break rather than being left to wrap where a sentence would, and a line
+    /// longer than a phone is wide may break anywhere — a wrap on the screen is not copied with the
+    /// text, so the line pasted is the line written. Escaped like everything else, because a line of
+    /// markup shown here is text to read, not markup for the client to act on.
+    /// </remarks>
+    private static string CodeBlock(IReadOnlyList<string> code)
+    {
+        if (code.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var lines = string.Join("<br>", code.Select(WebUtility.HtmlEncode));
+
+        return $"""
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dw-panel" style="margin:4px 0 24px;background:{MailPalette.Panel};border:1px solid {MailPalette.Border};border-radius:12px;">
+            <tr><td class="dw-panel-pad dw-code" style="padding:14px 20px;font-family:{FigureFont};font-size:13px;line-height:21px;color:{MailPalette.Text};word-break:break-all;overflow-wrap:anywhere;">{lines}</td></tr>
+            </table>
+            """;
+    }
 
     /// <summary>
     /// The figures the message is about, in a block a reader can find without reading.

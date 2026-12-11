@@ -112,7 +112,7 @@
       can honour. The geolocation data this product reads is DB-IP Lite (CC BY 4.0), published in
       this same format, downloaded at run time rather than vendored.
     -->
-    <PackageVersion Include="MaxMind.Db" Version="5.2.0" />
+    <PackageVersion Include="MaxMind.Db" Version="5.3.0" />
   </ItemGroup>
 
   <ItemGroup Label="Reading websites">

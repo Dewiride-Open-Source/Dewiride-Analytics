@@ -39,6 +39,17 @@ async function showWordPress() {
   return someone;
 }
 
+/** One of the numbered WordPress steps, the first being 1. */
+function step(number: number): HTMLElement {
+  const found = within(screen.getByRole('list')).getAllByRole('listitem')[number - 1];
+
+  if (found === undefined) {
+    throw new Error(`No step ${number}.`);
+  }
+
+  return found;
+}
+
 /** The panel as a screen actually holds it: opened and closed from outside. */
 function Panel() {
   const [open, setOpen] = useState(false);
@@ -154,50 +165,50 @@ describe('the steps for a WordPress website', () => {
     expect(screen.getByRole('radio', { name: 'WordPress' })).toBeChecked();
     expect(
       steps.map((step) => within(step).getByRole('heading', { level: 3 }).textContent),
-    ).toEqual([
-      'Download the plugin',
-      'Add it to WordPress',
-      'Connect it',
-      'Remove any code you added before',
-    ]);
+    ).toEqual(['Install the plugin', 'Connect it', 'Remove any code you added before']);
   });
 
   /**
    * Served by the dashboard itself, which is the one address certain to be reachable by whoever
-   * is reading it, and labelled with the version inside the file.
+   * is reading it, and labelled with the version inside the file — for a WordPress that only takes
+   * plugins uploaded, so it sits beneath the way through the directory rather than before it.
    */
-  it('downloads the plugin from the dashboard, and says which version it is', async () => {
+  it('also hands over the plugin itself, and says which version it is', async () => {
     await showWordPress();
 
-    const download = screen.getByRole('link', { name: 'Download' });
+    const install = step(1);
+    const download = within(install).getByRole('link', { name: 'Download' });
 
     expect(download).toHaveAttribute('href', '/downloads/dewiride-analytics.zip');
     expect(download).toHaveAttribute('download');
-    expect(screen.getByText(`Version ${WORDPRESS_PLUGIN.version}`)).toBeInTheDocument();
+    expect(within(install).getByText(`Version ${WORDPRESS_PLUGIN.version}`)).toBeInTheDocument();
   });
 
   /**
    * These are followed on another screen, looking for each name in turn, so every name is the one
-   * WordPress prints there.
+   * WordPress prints there: installing from the directory, uploading the file instead, and finding
+   * the plugin's settings once it is active.
    */
   it('names each thing to press the way WordPress does', async () => {
     await showWordPress();
 
-    const steps = screen.getByRole('list');
+    const install = step(1);
+    const connect = step(2);
 
     for (const name of [
       'Plugins',
       'Add Plugin',
-      'Upload Plugin',
-      'Install Now',
-      'Activate Plugin',
-      'Settings',
       'Dewiride Analytics',
+      'Install Now',
+      'Activate',
+      'Upload Plugin',
     ]) {
-      expect(within(steps).getByText(name)).toBeInTheDocument();
+      expect(within(install).getByText(name)).toBeInTheDocument();
     }
 
-    expect(screen.getByText('Replace current with uploaded')).toBeInTheDocument();
+    for (const name of ['Settings', 'Dewiride Analytics']) {
+      expect(within(connect).getByText(name)).toBeInTheDocument();
+    }
   });
 
   /**

@@ -126,9 +126,9 @@ and the [master plan](#master-plan) below it says what does not yet.
   `data-dw-ignore` attribute keeps any part of a page out of it altogether.
 - A tracker you paste into your own site, and an image fallback for readers whose browsers run no
   scripts. The dashboard hands you both lines with your address already filled in. On WordPress, a
-  plugin the dashboard hands out puts both on your pages for you instead: it leaves out people
-  signed in to WordPress unless you choose their role, asks the common optimisation plugins to
-  leave the tracker alone, and checks once a day that your home page reaches readers with it
+  plugin in WordPress's own plugin directory puts both on your pages for you instead: it leaves out
+  people signed in to WordPress unless you choose their role, asks the common optimisation plugins
+  to leave the tracker alone, and checks once a day that your home page reaches readers with it
   intact.
 - A collection endpoint your own server can report to, so the traffic that never runs a script —
   crawlers, feed readers, scanners probing for paths that do not exist — is counted too, with the
@@ -355,7 +355,8 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
 
 - **Partly done** · WordPress plugin: counts the people who read a site, from the browser — nobody
   signed in unless their role is chosen — asks the common optimisation plugins to leave the tracker
-  alone, and checks daily that the home page reaches readers with it; downloaded from the dashboard.
+  alone, and checks daily that the home page reaches readers with it; installed from WordPress's
+  plugin directory, or downloaded from the dashboard.
   Reporting the robots and other programs that reach WordPress itself is still to come.
 - **Not started** · Cloudflare Worker.
 - **Not started** · Netlify edge function.
@@ -748,7 +749,8 @@ run the pieces outside containers.
 
 6. **Put the tracker on your site.** Choose **Tracking code** on the dashboard and paste the two
    lines it gives you into your website's pages. On a WordPress site, choose **WordPress** there
-   instead: it hands you the plugin, the steps to install it, and the two values to paste into its
+   instead: it gives you the steps to install the plugin from inside WordPress, the plugin itself
+   for a WordPress that only takes plugins uploaded, and the two values to paste into its
    settings. Traffic appears as soon as somebody visits.
 
    The address in those lines is the one you are reading the dashboard on, so a site on the

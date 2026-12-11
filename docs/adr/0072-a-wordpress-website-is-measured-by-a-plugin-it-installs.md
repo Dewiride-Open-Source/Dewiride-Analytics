@@ -306,10 +306,10 @@ the oldest the plugin's tools are resolved for. The header and the readme state 
 refuses to activate the plugin on anything older. `Tested up to` names the newest WordPress that has
 been released or has reached a release candidate, and never a later one, which is the directory's
 rule ([developer FAQ](https://developer.wordpress.org/plugins/wordpress-org/plugin-developer-faq/#what-version-of-wordpress-should-the-tested-up-to-value-be)):
-`7.1` until 7.2's first release candidate. The smoke harness's newest run installs the plugin on
-the newest WordPress image there is, betas included, so the version the header names next has been
-tested before it may be named, and Plugin Check in the Monday build fails once a release leaves the
-header behind.
+`7.2`, the current release. The smoke harness's newest run installs the plugin on the newest
+WordPress image there is, betas included, so the version the header names next has been tested
+before it may be named, and Plugin Check in the Monday build fails once a release leaves the header
+behind: the header and the newest image move together, in one change, when a release comes out.
 
 **One action holds the checks, and both Builds run it.** `.github/actions/wordpress-plugin` defines
 them once. The public Build's **WordPress plugin** job runs it on every change, and the commercial
@@ -330,9 +330,9 @@ PHP 7.4, and PHP_CodeSniffer at 3, which the WordPress standard is written again
 The smoke harness, `tests/smoke/run.sh`, installs the unpacked archive into a throwaway WordPress
 of the official images, with MariaDB and WP-CLI beside it. `floor` is the newest 6.4 release, looked
 up and installed over the newest PHP 7.4 image, with a classic theme that has no HTML5 script
-support, where what a page receives differs most from what the plugin asked for; `newest` is
-WordPress 7.2's pre-release image on PHP 8.5 with the default block theme. It reads every page by
-attribute, never by order.
+support, where what a page receives differs most from what the plugin asked for; `newest` is the
+WordPress 7.2 image on PHP 8.5 with the default block theme. It reads every page by attribute,
+never by order.
 
 **The WordPress coding standard, and not the editor's.** The plugin follows the WordPress Coding
 Standards in full — tabs, `snake_case` functions and properties, `Class_Name` classes,

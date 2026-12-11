@@ -32,7 +32,7 @@ case "${1:-}" in
     markup='legacy'
     ;;
   newest)
-    export SMOKE_WORDPRESS_IMAGE='wordpress:beta-7.2-php8.5-apache'
+    export SMOKE_WORDPRESS_IMAGE='wordpress:7.2-php8.5-apache'
     export SMOKE_CLI_IMAGE='wordpress:cli-2.12.0-php8.5'
     markup='html5'
     ;;

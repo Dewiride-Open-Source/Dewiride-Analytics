@@ -275,14 +275,15 @@ archive is build output and ignored by Git. The dashboard serves it at
 it serves the tracker, and neither forwards that address to the engine nor redirects it. A hosted
 release fails unless the download answers once it is deployed.
 
-The **Tracking code** panel offers **Any website** or **WordPress**. The WordPress view is four
-numbered steps — download the plugin, add it to WordPress, connect it, remove any code added
-before — naming each thing to press as WordPress prints it (**Plugins**, **Add Plugin**,
-**Upload Plugin**, **Install Now**, **Activate Plugin**; the readme adds that WordPress before 6.8
-says **Add New Plugin**), with the Address and the Website ID each beside a button that copies it.
-Until the plugin is listed in the directory, an update is a new download uploaded the same way,
-with WordPress's own **Replace current with uploaded**. Once it is listed, every copy is offered the
-directory's versions as ordinary updates, as below.
+The **Tracking code** panel offers **Any website** or **WordPress**. The WordPress view is three
+numbered steps — install the plugin, connect it, remove any code added before — naming each thing
+to press as WordPress prints it, with the Address and the Website ID each beside a button that
+copies it. The plugin is installed from the directory: **Plugins**, **Add Plugin**, a search for
+**Dewiride Analytics**, **Install Now**, **Activate** (the readme adds that WordPress before 6.8
+says **Add New Plugin**). The same step hands over the download, labelled with its version, for a
+WordPress that only takes plugins uploaded, through **Upload Plugin** on that screen. Every copy,
+installed either way, is offered the directory's versions as ordinary updates, as below, so the
+panel says nothing about updating.
 
 **No `Update URI`, ever.** WordPress asks WordPress.org about every plugin that carries none, and
 offers whatever the directory holds under the plugin's folder name as its update
@@ -623,8 +624,8 @@ it with WordPress's own HTML API, through `tests/smoke/inspect.php`:
 The dashboard:
 
 - `tracking-code.test.tsx`, "the steps for a WordPress website": offered beside the way that works
-  on any website; numbers what there is to do, in the order it is done; downloads the plugin from
-  the dashboard and says which version it is; names each thing to press the way WordPress does;
+  on any website; numbers what there is to do, in the order it is done; also hands over the plugin
+  itself and says which version it is; names each thing to press the way WordPress does;
   gives the address and the website identifier to paste into WordPress; copies each on its own and
   says which was copied; puts the two lines back when any website is chosen again; is still chosen
   when the panel is opened again. The six tests of the snippet are unchanged.

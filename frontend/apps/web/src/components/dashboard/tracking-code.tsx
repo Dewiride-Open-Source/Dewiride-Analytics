@@ -118,10 +118,12 @@ function AnyWebsite({ origin, siteId, siteDomain }: RouteProps) {
 }
 
 /**
- * The plugin, and the four steps between downloading it and a counted website.
+ * The three steps between finding the plugin and a counted website.
  *
  * Every name of something to press on the WordPress side is the one WordPress prints, so it can be
- * found on that screen by reading it off this one.
+ * found on that screen by reading it off this one. The plugin comes from WordPress's own plugin
+ * directory, which also brings every later version as an ordinary update, whichever way it was
+ * installed; the same step hands over the file for a WordPress that only takes plugins uploaded.
  */
 function WordPress({ origin, siteId, siteDomain }: RouteProps) {
   const t = useTranslations('install.wordpress');
@@ -131,25 +133,29 @@ function WordPress({ origin, siteId, siteDomain }: RouteProps) {
       <p className="text-sm text-foreground-muted">{t('body', { site: siteDomain })}</p>
 
       <ol className="flex flex-col">
-        <Step number={1} title={t('download.title')}>
+        <Step number={1} title={t('install.title')}>
+          <p className="text-sm text-foreground-muted">
+            {t.rich('install.body', { ui: interfaceLabel })}
+          </p>
+          <p className="text-sm text-foreground-muted">
+            {t.rich('install.upload', { ui: interfaceLabel })}
+          </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <a href={WORDPRESS_PLUGIN.href} download className={buttonStyle({ size: 'md' })}>
+            <a
+              href={WORDPRESS_PLUGIN.href}
+              download
+              className={buttonStyle({ tone: 'secondary', size: 'md' })}
+            >
               <Download aria-hidden className="size-4" />
-              {t('download.action')}
+              {t('install.download')}
             </a>
             <span className="text-sm text-foreground-muted tabular-nums">
-              {t('download.version', { version: WORDPRESS_PLUGIN.version })}
+              {t('install.version', { version: WORDPRESS_PLUGIN.version })}
             </span>
           </div>
         </Step>
 
-        <Step number={2} title={t('upload.title')}>
-          <p className="text-sm text-foreground-muted">
-            {t.rich('upload.body', { ui: interfaceLabel })}
-          </p>
-        </Step>
-
-        <Step number={3} title={t('connect.title')}>
+        <Step number={2} title={t('connect.title')}>
           <p className="text-sm text-foreground-muted">
             {t.rich('connect.body', { ui: interfaceLabel })}
           </p>
@@ -157,15 +163,12 @@ function WordPress({ origin, siteId, siteDomain }: RouteProps) {
           <CopyableValue name={t('connect.siteId')} value={siteId} />
         </Step>
 
-        <Step number={4} title={t('tidy.title')}>
+        <Step number={3} title={t('tidy.title')}>
           <p className="text-sm text-foreground-muted">{t('tidy.body')}</p>
         </Step>
       </ol>
 
-      <div className="flex flex-col gap-2 border-t border-border pt-4 text-sm text-foreground-muted">
-        <p>{t('next')}</p>
-        <p>{t.rich('update', { ui: interfaceLabel })}</p>
-      </div>
+      <p className="border-t border-border pt-4 text-sm text-foreground-muted">{t('next')}</p>
     </div>
   );
 }

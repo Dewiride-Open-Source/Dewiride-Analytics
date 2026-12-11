@@ -1255,14 +1255,12 @@
     },
     "wordpress": {
       "body": "Our WordPress plugin adds your tracking code to {site} for you.",
-      "download": {
-        "title": "Download the plugin",
-        "action": "Download",
+      "install": {
+        "title": "Install the plugin",
+        "body": "In WordPress, open <ui>Plugins</ui> and choose <ui>Add Plugin</ui>. Search for <ui>Dewiride Analytics</ui>, then press <ui>Install Now</ui> and <ui>Activate</ui>.",
+        "upload": "Or download it and add it on that screen with <ui>Upload Plugin</ui>.",
+        "download": "Download",
         "version": "Version {version}"
-      },
-      "upload": {
-        "title": "Add it to WordPress",
-        "body": "In WordPress, open <ui>Plugins</ui>, choose <ui>Add Plugin</ui> and press <ui>Upload Plugin</ui>. Choose the file you just downloaded, press <ui>Install Now</ui>, then <ui>Activate Plugin</ui>."
       },
       "connect": {
         "title": "Connect it",
@@ -1274,8 +1272,7 @@
         "title": "Remove any code you added before",
         "body": "If you pasted the tracking code into WordPress yourself, take it out."
       },
-      "next": "Traffic starts appearing here as soon as somebody visits. People signed in to WordPress aren't counted unless you choose to count them in the plugin's settings.",
-      "update": "To update the plugin later, download it again and upload it the same way, then press <ui>Replace current with uploaded</ui>."
+      "next": "Traffic starts appearing here as soon as somebody visits. People signed in to WordPress aren't counted unless you choose to count them in the plugin's settings."
     }
   },
   "serverKeys": {

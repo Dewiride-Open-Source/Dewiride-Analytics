@@ -88,10 +88,10 @@ public sealed class KeyVaultOptions
     /// carried on with the environment alone would run with its mail and payment settings absent
     /// and look perfectly healthy doing it.
     /// </remarks>
-    public IReadOnlyList<string> Missing => [.. Absent()];
+    public IReadOnlyList<string> ListMissing() => [.. Absent()];
 
     /// <summary>Whether enough was given to open the vault.</summary>
-    public bool Configured => AddressUnderstood && Missing.Count == 0;
+    public bool Configured => AddressUnderstood && !Absent().Any();
 
     private IEnumerable<string> Absent()
     {

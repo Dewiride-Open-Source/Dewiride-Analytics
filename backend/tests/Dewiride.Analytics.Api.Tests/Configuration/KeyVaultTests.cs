@@ -139,7 +139,7 @@ public sealed class KeyVaultTests
     {
         var settings = new KeyVaultOptions { Address = Vault, ClientId = SignIn };
 
-        settings.Missing.Should().BeEquivalentTo(
+        settings.ListMissing().Should().BeEquivalentTo(
             nameof(KeyVaultOptions.TenantId),
             nameof(KeyVaultOptions.ClientSecret));
         settings.Named.Should().BeTrue();
@@ -165,7 +165,7 @@ public sealed class KeyVaultTests
         };
 
         settings.Configured.Should().BeTrue();
-        settings.Missing.Should().BeEmpty();
+        settings.ListMissing().Should().BeEmpty();
         settings.LocatedAt.Should().Be(new Uri(Vault));
     }
 

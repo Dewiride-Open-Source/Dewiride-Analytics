@@ -44,11 +44,13 @@ internal static class KeyVaultRegistration
                 + "an incomplete one.");
         }
 
-        if (settings.Missing.Count > 0)
+        var missing = settings.ListMissing();
+
+        if (missing.Count > 0)
         {
             throw new InvalidOperationException(
                 $"{KeyVaultOptions.SectionName} is half filled in. "
-                + string.Join(", ", settings.Missing.Select(Key))
+                + string.Join(", ", missing.Select(Key))
                 + " must be set as well, because an installation that names a vault it cannot open "
                 + "would otherwise start with everything the vault holds absent and no sign of it.");
         }

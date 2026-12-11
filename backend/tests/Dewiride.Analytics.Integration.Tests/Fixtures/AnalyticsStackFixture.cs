@@ -1,5 +1,6 @@
 using Dewiride.Analytics.Infrastructure;
 using Dewiride.Analytics.Infrastructure.ClickHouse;
+using DotNet.Testcontainers.Builders;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.ClickHouse;
@@ -33,11 +34,11 @@ public sealed class AnalyticsStackFixture : WebApplicationFactory<Program>, IAsy
 
     private readonly ClickHouseContainer _telemetry = new ClickHouseBuilder(TelemetryImage)
         .WithResourceMapping(
-            RepositoryPaths.File("config/clickhouse/low-resources.xml"),
-            "/etc/clickhouse-server/config.d/")
+            FilePath.Of(RepositoryPaths.File("config/clickhouse/low-resources.xml").FullName),
+            DirectoryPath.Of("/etc/clickhouse-server/config.d/"))
         .WithResourceMapping(
-            RepositoryPaths.File("config/clickhouse/low-resources-profile.xml"),
-            "/etc/clickhouse-server/users.d/")
+            FilePath.Of(RepositoryPaths.File("config/clickhouse/low-resources-profile.xml").FullName),
+            DirectoryPath.Of("/etc/clickhouse-server/users.d/"))
         .Build();
 
     /// <summary>Connection string for the control-plane database.</summary>

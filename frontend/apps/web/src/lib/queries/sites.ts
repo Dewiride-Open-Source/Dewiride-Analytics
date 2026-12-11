@@ -44,6 +44,7 @@ import {
   readPostsPage,
   readSeries,
   readSoftware,
+  readSourceAddresses,
   readSources,
   readTraffic,
   readTrafficSeries,
@@ -61,7 +62,7 @@ import type {
   Site,
   SitemapStatus,
   SoftwareGrouping,
-  SourceGrouping,
+  SourceListing,
   VisitPosition,
 } from '@/lib/api/schemas';
 import {
@@ -88,6 +89,7 @@ import {
   seriesKey,
   sitesKey,
   softwareKey,
+  sourceAddressesKey,
   sourcesKey,
   trafficKey,
   trafficSeriesKey,
@@ -545,21 +547,44 @@ export function useLocations(
 /**
  * One slice of where a period's visitors came from.
  *
- * Kept on screen while the next slice is read, and while the reader switches between sending
- * sites and sending pages, so neither move collapses the card and shoves everything below it up
- * the page.
+ * Kept on screen while the next slice is read, and while the reader switches between the overall
+ * shape and the sending sites, so neither move collapses the card and shoves everything below it
+ * up the page.
  */
 export function useSources(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
-  grouping: SourceGrouping,
+  grouping: SourceListing,
   limit: number,
   offset: number,
 ) {
   return useQuery({
     queryKey: sourcesKey(siteId, window, population, grouping, limit, offset),
     queryFn: () => readSources(siteId, window, population, grouping, limit, offset),
+    placeholderData: keepPreviousData,
+    retry: false,
+    staleTime: FRESH_FOR,
+  });
+}
+
+/**
+ * One slice of the addresses a single site sent a period's visitors from.
+ *
+ * Asked for only once somebody opens the site, since most rows are never opened. Kept on screen
+ * while the next slice is read, on the same terms as the list it opened from.
+ */
+export function useSourceAddresses(
+  siteId: string,
+  window: AnalyticsWindow,
+  population: Population,
+  site: string,
+  limit: number,
+  offset: number,
+) {
+  return useQuery({
+    queryKey: sourceAddressesKey(siteId, window, population, site, limit, offset),
+    queryFn: () => readSourceAddresses(siteId, window, population, site, limit, offset),
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: FRESH_FOR,

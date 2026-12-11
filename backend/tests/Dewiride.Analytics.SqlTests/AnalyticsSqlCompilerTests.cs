@@ -39,6 +39,10 @@ public sealed partial class AnalyticsSqlCompilerTests
     /// <summary>The line that keeps a series to one post's paths, as it stands in the statement.</summary>
     private const string KeptToThePostsPaths = "WHERE path IN {post_paths:Array(String)}";
 
+    /// <summary>The address a visitor's source sent them from, as a source list writes it.</summary>
+    private const string SendingAddress =
+        "if(path(source_address) IN ('', '/'), sending_host, concat(sending_host, path(source_address)))";
+
     private static readonly Guid SiteId = Guid.Parse("0197c0de-0000-7000-8000-000000000001");
     private static readonly Guid SecondSiteId = Guid.Parse("0197c0de-0000-7000-8000-000000000002");
     private static readonly Guid OrganizationId = Guid.Parse("0197c0de-0000-7000-8000-0000000000ff");
@@ -878,11 +882,11 @@ public sealed partial class AnalyticsSqlCompilerTests
     }
 
     [Fact]
-    public void Site_Sending_Pages()
+    public void Site_Sending_Addresses()
     {
         var statement = AnalyticsSqlCompiler.Compile(
             Scope(),
-            new SiteSourcesQuery(Window(), SourceGrouping.Page, "example.com", 10));
+            new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, within: "Google"));
 
         Snapshot.Matches(CompiledStatementReport.Render(statement));
     }
@@ -2810,7 +2814,7 @@ public sealed partial class AnalyticsSqlCompilerTests
     {
         var statement = AnalyticsSqlCompiler.Compile(
             Scope(),
-            new SiteSourcesQuery(Window(), SourceGrouping.Page, "example.com", 10, 40));
+            new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, 40, "Google"));
 
         statement.Sql.Should().Contain("ORDER BY visitors DESC, source, site");
         statement.Sql.Should().Contain("LIMIT {limit:UInt32} OFFSET {offset:UInt32}");
@@ -2824,6 +2828,8 @@ public sealed partial class AnalyticsSqlCompilerTests
                 "source_keys",
                 "source_names",
                 "source_channels",
+                "bare_address_keys",
+                "within",
                 "limit",
                 "offset");
     }
@@ -2835,13 +2841,13 @@ public sealed partial class AnalyticsSqlCompilerTests
     /// traffic a report is, and the address is bound rather than written into the statement.
     /// </summary>
     [Theory]
-    [InlineData(SourceGrouping.Site)]
-    [InlineData(SourceGrouping.Page)]
-    public void A_Site_Is_Never_Its_Own_Source(SourceGrouping grouping)
+    [InlineData(SourceGrouping.Site, null)]
+    [InlineData(SourceGrouping.Address, "Google")]
+    public void A_Site_Is_Never_Its_Own_Source(SourceGrouping grouping, string? within)
     {
         var statement = AnalyticsSqlCompiler.Compile(
             Scope(),
-            new SiteSourcesQuery(Window(), grouping, "example.com", 10));
+            new SiteSourcesQuery(Window(), grouping, "example.com", 10, within: within));
 
         statement.Sql.Should().Contain("referrer_domain != {site_domain:String}");
         statement.Sql.Should().Contain("endsWith(referrer_domain, concat('.', {site_domain:String}))");
@@ -2854,40 +2860,141 @@ public sealed partial class AnalyticsSqlCompilerTests
 
     /// <summary>
     /// Only a visit's first page names anywhere else, so the source is settled once for the whole
-    /// visitor. Taking each report's own answer would file one arrival from a search engine as one
-    /// arrival from the search engine and a dozen from the site being measured.
+    /// visitor: on the first site that sent them, read whole, so a site's row and the list of its
+    /// addresses count the same visitors. Taking each report's own answer would file one arrival
+    /// from a search engine as one arrival from the search engine and a dozen from the site being
+    /// measured.
     /// </summary>
     [Theory]
-    [InlineData(SourceGrouping.Site)]
-    [InlineData(SourceGrouping.Page)]
-    public void A_Visitor_Is_Credited_To_One_Source_However_Many_Pages_They_Read(SourceGrouping grouping)
+    [InlineData(SourceGrouping.Site, null)]
+    [InlineData(SourceGrouping.Address, "Google")]
+    public void A_Visitor_Is_Credited_To_One_Source_However_Many_Pages_They_Read(
+        SourceGrouping grouping,
+        string? within)
     {
         var statement = AnalyticsSqlCompiler.Compile(
             Scope(),
-            new SiteSourcesQuery(Window(), grouping, "example.com", 10));
+            new SiteSourcesQuery(Window(), grouping, "example.com", 10, within: within));
 
-        statement.Sql.Should().Contain("anyIf(source, source != '')");
+        statement.Sql.Should().Contain("(server_ts, event_id), sending_host != '') AS sent");
+        statement.Sql.Should().Contain("argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled");
         statement.Sql.Should().Contain("GROUP BY visitor_key");
     }
 
     /// <summary>
-    /// Which expression a source list groups on comes from a fixed table in the compiler, and a
-    /// page row carries nothing after the question mark: that part is somebody else's site
-    /// carrying somebody else's state, and which article sent the readers is answered without it.
+    /// Which expression a source list groups on comes from a fixed table in the compiler. An
+    /// address carries nothing after the question mark — that part is somebody else's site carrying
+    /// somebody else's state, and which article sent the readers is answered without it — and is
+    /// the site alone where the browser named no page.
     /// </summary>
     [Theory]
-    [InlineData(SourceGrouping.Site, "anyIf(source_site, source_site != '') AS source")]
-    [InlineData(SourceGrouping.Page, "anyIf(concat(source_site, path(source_address)), source_site != '') AS source")]
-    [InlineData(SourceGrouping.Kind, "anyIf(source_channel, source_site != '') AS source")]
+    [InlineData(SourceGrouping.Site, null, "argMinIf((source_site, source_site, " + SendingAddress + ")")]
+    [InlineData(SourceGrouping.Address, "Google", "argMinIf((" + SendingAddress + ", source_site, " + SendingAddress + ")")]
+    [InlineData(SourceGrouping.Kind, null, "argMinIf((source_channel, '', " + SendingAddress + ")")]
     public void A_Source_List_Groups_On_An_Expression_Named_In_The_Compiler(
         SourceGrouping grouping,
+        string? within,
         string expected)
+    {
+        const string settled = ", (server_ts, event_id), sending_host != '') AS sent";
+
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), grouping, "example.com", 10, within: within));
+
+        statement.Sql.Should().Contain(expected + settled);
+    }
+
+    /// <summary>
+    /// A list of addresses is one row of a list of sites opened, so it is narrowed to that row
+    /// after the settling, by a value bound rather than written in: it reaches the engine from a
+    /// request, and the name it is compared with was written by whoever visited the site.
+    /// </summary>
+    [Fact]
+    public void A_List_Of_Addresses_Is_Narrowed_To_One_Source_By_A_Bound_Value()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, within: "x' OR 1 = 1 --"));
+
+        statement.Sql.Should().Contain("FROM sourced\n    WHERE site = {within:String}\n    GROUP BY source, site");
+        statement.Sql.Should().NotContain("OR 1 = 1");
+        statement.Parameters.Should()
+            .ContainSingle(parameter => parameter.Name == "within")
+            .Which.Value.Should().Be("x' OR 1 = 1 --");
+    }
+
+    /// <summary>
+    /// Every other list holds every source, and binds nothing to narrow it by.
+    /// </summary>
+    [Theory]
+    [InlineData(SourceGrouping.Site)]
+    [InlineData(SourceGrouping.Kind)]
+    public void Only_A_List_Of_Addresses_Is_Narrowed(SourceGrouping grouping)
     {
         var statement = AnalyticsSqlCompiler.Compile(
             Scope(),
             new SiteSourcesQuery(Window(), grouping, "example.com", 10));
 
-        statement.Sql.Should().Contain(expected);
+        statement.Sql.Should().NotContain("{within:String}");
+        statement.Parameters.Should().NotContain(parameter => parameter.Name == "within");
+    }
+
+    /// <summary>
+    /// Every row says how many addresses its visitors were sent from, and which where there was
+    /// one, so a name such as Google Classroom says where it came from without being opened. An
+    /// arrival that named nowhere was sent from no address at all.
+    /// </summary>
+    [Fact]
+    public void Every_Source_Says_How_Many_Addresses_It_Was_Made_Of()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Site, "example.com", 10));
+
+        statement.Sql.Should().Contain("toInt64(uniqExactIf(address, address != '')) AS addresses");
+        statement.Sql.Should().Contain("if(addresses = 1, anyIf(address, address != ''), '') AS only_address");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_List_Of_Addresses_Without_Its_Source_Is_Refused(string? within)
+    {
+        var act = () => new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, within: within);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void A_Source_Longer_Than_Any_Site_Name_Is_Refused()
+    {
+        var within = new string('a', SiteSourcesQuery.LongestSourceName + 1);
+
+        var act = () => new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, within: within);
+
+        act.Should().Throw<ArgumentException>().WithParameterName("within");
+    }
+
+    [Fact]
+    public void A_Source_As_Long_As_A_Site_Name_Can_Be_Is_Accepted()
+    {
+        var within = new string('a', SiteSourcesQuery.LongestSourceName);
+
+        var query = new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, within: within);
+
+        query.Within.Should().Be(within);
+    }
+
+    [Theory]
+    [InlineData(SourceGrouping.Site)]
+    [InlineData(SourceGrouping.Kind)]
+    public void Narrowing_Any_Other_List_To_One_Source_Is_Refused(SourceGrouping grouping)
+    {
+        var act = () => new SiteSourcesQuery(Window(), grouping, "example.com", 10, within: "Google");
+
+        act.Should().Throw<ArgumentException>().WithParameterName("within");
     }
 
     /// <summary>
@@ -2920,8 +3027,29 @@ public sealed partial class AnalyticsSqlCompilerTests
             new SiteSourcesQuery(Window(), SourceGrouping.Site, "example.com", 10));
 
         statement.Sql.Should().Contain("has({second_levels:Array(String)}, arrayElement(labels, -2))");
-        statement.Sql.Should().Contain("arrayElement(labels, -3)");
-        statement.Sql.Should().Contain("arrayElement(labels, -2)) AS sending_name");
+        statement.Sql.Should().Contain("length(labels) - 2");
+        statement.Sql.Should().Contain("length(labels) - 1) AS name_at");
+        statement.Sql.Should().Contain("arrayElement(labels, name_at) AS sending_name");
+    }
+
+    /// <summary>
+    /// A name that stands for its bare address alone — Google's, whose search pages are
+    /// <c>google.</c> in front of a country's suffix — matches only where it is the first label,
+    /// and any longer address under it is looked up whole. The names are bound, on the same terms
+    /// as the rest of the catalogue.
+    /// </summary>
+    [Fact]
+    public void A_Name_Standing_For_Its_Bare_Address_Does_Not_Reach_Below_It()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Site, "example.com", 10));
+
+        statement.Sql.Should().Contain(
+            "name_at > 1 AND has({bare_address_keys:Array(String)}, sending_name), sending_host");
+
+        statement.Parameters.Single(parameter => parameter.Name == "bare_address_keys")
+            .Value.Should().BeOfType<string[]>().Which.Should().Equal("google");
     }
 
     /// <summary>
@@ -2968,6 +3096,21 @@ public sealed partial class AnalyticsSqlCompilerTests
 
         TrafficSources.SecondLevelSuffixes.Should().AllSatisfy(suffix =>
             suffix.Should().MatchRegex("^[a-z]+$"));
+    }
+
+    /// <summary>
+    /// The rule for a name standing for its bare address alone compares it with the single label a
+    /// hostname is reduced to, so an entry whose key is a whole hostname could never match it.
+    /// </summary>
+    [Fact]
+    public void Only_A_Name_Can_Stand_For_Its_Bare_Address()
+    {
+        TrafficSources.BareAddressKeys.Should().NotBeEmpty();
+        TrafficSources.BareAddressKeys.Should().AllSatisfy(key =>
+        {
+            key.Should().MatchRegex("^[a-z0-9-]+$");
+            TrafficSources.Keys.Should().Contain(key);
+        });
     }
 
     [Theory]

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SiteSources } from '@/components/dashboard/site-sources';
@@ -24,40 +24,131 @@ const WINDOW = { from: FROM, to: TO };
 
 /** The view the card opens on: five kinds, one of which is arrivals that named nowhere. */
 const KINDS = [
-  { source: '', site: '', visitors: 402, pageViews: 913 },
-  { source: 'search', site: '', visitors: 271, pageViews: 640 },
-  { source: 'link', site: '', visitors: 96, pageViews: 210 },
-  { source: 'social', site: '', visitors: 44, pageViews: 78 },
-  { source: 'assistant', site: '', visitors: 12, pageViews: 25 },
+  { source: '', site: '', visitors: 402, pageViews: 913, addresses: 0, onlyAddress: '' },
+  { source: 'search', site: '', visitors: 271, pageViews: 640, addresses: 4, onlyAddress: '' },
+  { source: 'link', site: '', visitors: 96, pageViews: 210, addresses: 3, onlyAddress: '' },
+  { source: 'social', site: '', visitors: 44, pageViews: 78, addresses: 2, onlyAddress: '' },
+  { source: 'assistant', site: '', visitors: 12, pageViews: 25, addresses: 1, onlyAddress: '' },
 ];
 
+/**
+ * The sites behind them: one sent visitors from several addresses, one from a single address that
+ * is not its name, and one from a single address that is.
+ */
 const SITES = [
-  { source: 'Google', site: 'Google', visitors: 271, pageViews: 640 },
-  { source: '', site: '', visitors: 402, pageViews: 913 },
-  { source: 'news.ycombinator.com', site: 'news.ycombinator.com', visitors: 96, pageViews: 210 },
-  { source: 'DuckDuckGo', site: 'DuckDuckGo', visitors: 44, pageViews: 78 },
+  { source: '', site: '', visitors: 402, pageViews: 913, addresses: 0, onlyAddress: '' },
+  {
+    source: 'Google',
+    site: 'Google',
+    visitors: 271,
+    pageViews: 640,
+    addresses: 3,
+    onlyAddress: '',
+  },
+  {
+    source: 'news.ycombinator.com',
+    site: 'news.ycombinator.com',
+    visitors: 96,
+    pageViews: 210,
+    addresses: 2,
+    onlyAddress: '',
+  },
+  {
+    source: 'Google Classroom',
+    site: 'Google Classroom',
+    visitors: 51,
+    pageViews: 95,
+    addresses: 1,
+    onlyAddress: 'classroom.google.com',
+  },
+  {
+    source: 'lobste.rs',
+    site: 'lobste.rs',
+    visitors: 5,
+    pageViews: 11,
+    addresses: 1,
+    onlyAddress: 'lobste.rs',
+  },
 ];
 
-const PAGES = [
-  {
-    source: 'news.ycombinator.com/item',
-    site: 'news.ycombinator.com',
-    visitors: 20,
-    pageViews: 50,
-  },
-  { source: 'lobste.rs/s/analytics', site: 'lobste.rs', visitors: 5, pageViews: 11 },
-];
+/** What each site with more than one address opens to. */
+const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
+  Google: [
+    {
+      source: 'google.com',
+      site: 'Google',
+      visitors: 200,
+      pageViews: 450,
+      addresses: 1,
+      onlyAddress: 'google.com',
+    },
+    {
+      source: 'google.co.in',
+      site: 'Google',
+      visitors: 60,
+      pageViews: 150,
+      addresses: 1,
+      onlyAddress: 'google.co.in',
+    },
+    {
+      source: 'com.google.android.googlequicksearchbox',
+      site: 'Google',
+      visitors: 11,
+      pageViews: 40,
+      addresses: 1,
+      onlyAddress: 'com.google.android.googlequicksearchbox',
+    },
+  ],
+  'news.ycombinator.com': [
+    {
+      source: 'news.ycombinator.com/item',
+      site: 'news.ycombinator.com',
+      visitors: 60,
+      pageViews: 150,
+      addresses: 1,
+      onlyAddress: 'news.ycombinator.com/item',
+    },
+    {
+      source: 'news.ycombinator.com',
+      site: 'news.ycombinator.com',
+      visitors: 36,
+      pageViews: 60,
+      addresses: 1,
+      onlyAddress: 'news.ycombinator.com',
+    },
+  ],
+};
 
 /** One website with more sources than fit on a screen, answered a slice at a time. */
-const MANY = Array.from({ length: 23 }, (_, rank) => ({
-  source: `sender-${String.fromCharCode(65 + rank)}.test`,
-  site: `sender-${String.fromCharCode(65 + rank)}.test`,
-  visitors: 50 - rank,
-  pageViews: 100 - rank,
+const MANY = Array.from({ length: 23 }, (_, rank) => {
+  const name = `sender-${String.fromCharCode(65 + rank)}.test`;
+
+  return {
+    source: name,
+    site: name,
+    visitors: 50 - rank,
+    pageViews: 100 - rank,
+    addresses: 1,
+    onlyAddress: name,
+  };
+});
+
+/** One site that sent its visitors from more addresses than fit beneath it at once. */
+const SPREAD = Array.from({ length: 14 }, (_, rank) => ({
+  source: `spread.test/post-${rank + 1}`,
+  site: 'spread.test',
+  visitors: 30 - rank,
+  pageViews: 60 - rank,
+  addresses: 1,
+  onlyAddress: `spread.test/post-${rank + 1}`,
 }));
 
+function askedIn(path: string): URLSearchParams {
+  return new URLSearchParams(path.slice(path.indexOf('?') + 1));
+}
+
 function groupingIn(path: string): string {
-  return new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('grouping') ?? 'kind';
+  return askedIn(path).get('grouping') ?? 'kind';
 }
 
 /**
@@ -79,41 +170,65 @@ function engineWith(sources: readonly unknown[], visitors = 40, totalSources = s
   );
 }
 
-/** Answers each of the three views from its own list, and slices whichever was asked for. */
+/**
+ * Answers the overall view and the sites from their own lists, and a site's addresses from the
+ * list it opens to, slicing whichever was asked for. A site's addresses are counted against the
+ * site's own visitors, as the engine counts them.
+ */
 function engineWithAll(
   kinds: readonly unknown[],
   sites: readonly unknown[],
-  pages: readonly unknown[],
+  addresses: Readonly<Record<string, readonly unknown[]>> = ADDRESSES,
 ): Engine {
   return engineDoing(async (path) => {
-    const asked = new URLSearchParams(path.slice(path.indexOf('?') + 1));
+    const asked = askedIn(path);
     const grouping = asked.get('grouping') ?? 'kind';
     const offset = Number(asked.get('offset') ?? 0);
     const limit = Number(asked.get('limit') ?? 10);
-    const all = grouping === 'page' ? pages : grouping === 'site' ? sites : kinds;
+    const all = listFor(grouping, asked.get('within') ?? '', kinds, sites, addresses);
+    const counts = all as readonly { visitors: number }[];
 
     return respondWith(200, {
       from: FROM,
       to: TO,
       grouping,
-      visitors: 500,
+      visitors: grouping === 'address' ? counts.reduce((sum, row) => sum + row.visitors, 0) : 500,
       totalSources: all.length,
-      mostVisitors: 402,
+      mostVisitors: grouping === 'address' ? (counts[0]?.visitors ?? 0) : 402,
       sources: all.slice(offset, offset + limit),
     });
   });
+}
+
+function listFor(
+  grouping: string,
+  within: string,
+  kinds: readonly unknown[],
+  sites: readonly unknown[],
+  addresses: Readonly<Record<string, readonly unknown[]>>,
+): readonly unknown[] {
+  if (grouping === 'address') {
+    return addresses[within] ?? [];
+  }
+
+  return grouping === 'site' ? sites : kinds;
 }
 
 function show(population: Population = 'everybody') {
   return renderScreen(<SiteSources siteId={SITE_ID} window={WINDOW} population={population} />);
 }
 
-/** Renders and switches to a named view, the way somebody reading the card would. */
-async function showing(view: 'Sites' | 'Pages') {
-  show();
+/** Renders and switches to the list of sites, the way somebody reading the card would. */
+async function showingSites(population: Population = 'everybody') {
+  show(population);
 
-  await screen.findByRole('radio', { name: view });
-  await userEvent.click(screen.getByRole('radio', { name: view }));
+  await screen.findByRole('radio', { name: 'Sites' });
+  await userEvent.click(screen.getByRole('radio', { name: 'Sites' }));
+}
+
+/** The row for a site that opens, found by what it is called. */
+async function opener(name: RegExp): Promise<HTMLElement> {
+  return screen.findByRole('button', { name });
 }
 
 describe('how a website’s visitors found it', () => {
@@ -201,7 +316,19 @@ describe('how a website’s visitors found it', () => {
    * more particular would be a claim nothing supports.
    */
   it('gives a kind it has no word for the name and the colour of a plain link', async () => {
-    engineWith([{ source: 'newsletter', site: '', visitors: 5, pageViews: 9 }], 5);
+    engineWith(
+      [
+        {
+          source: 'newsletter',
+          site: '',
+          visitors: 5,
+          pageViews: 9,
+          addresses: 1,
+          onlyAddress: '',
+        },
+      ],
+      5,
+    );
 
     show();
 
@@ -223,9 +350,9 @@ describe('how a website’s visitors found it', () => {
 
 describe('where a website’s visitors come from', () => {
   it('names the sites that sent them', async () => {
-    engineWithAll(KINDS, SITES, PAGES);
+    engineWithAll(KINDS, SITES);
 
-    await showing('Sites');
+    await showingSites();
 
     expect(await screen.findByText('Google')).toBeInTheDocument();
     expect(screen.getByText('news.ycombinator.com')).toBeInTheDocument();
@@ -240,9 +367,9 @@ describe('where a website’s visitors come from', () => {
    * runs on past it.
    */
   it('draws no ring beside a list that is only part of a longer one', async () => {
-    engineWithAll(KINDS, SITES, PAGES);
+    engineWithAll(KINDS, SITES);
 
-    await showing('Sites');
+    await showingSites();
 
     expect(await screen.findByText('Google')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
@@ -258,9 +385,21 @@ describe('where a website’s visitors come from', () => {
   });
 
   it('writes a share too small to round to a whole per cent with a decimal', async () => {
-    engineWith([{ source: 'lobste.rs', site: 'lobste.rs', visitors: 2, pageViews: 3 }], 462);
+    engineWith(
+      [
+        {
+          source: 'lobste.rs',
+          site: 'lobste.rs',
+          visitors: 2,
+          pageViews: 3,
+          addresses: 1,
+          onlyAddress: 'lobste.rs',
+        },
+      ],
+      462,
+    );
 
-    await showing('Sites');
+    await showingSites();
 
     expect(await screen.findByText('0.4%')).toBeInTheDocument();
   });
@@ -279,9 +418,21 @@ describe('where a website’s visitors come from', () => {
   });
 
   it('says a single visitor is one rather than a plural', async () => {
-    engineWith([{ source: 'lobste.rs', site: 'lobste.rs', visitors: 1, pageViews: 1 }], 1);
+    engineWith(
+      [
+        {
+          source: 'lobste.rs',
+          site: 'lobste.rs',
+          visitors: 1,
+          pageViews: 1,
+          addresses: 1,
+          onlyAddress: 'lobste.rs',
+        },
+      ],
+      1,
+    );
 
-    await showing('Sites');
+    await showingSites();
 
     expect(await screen.findByText('1 visitor')).toBeInTheDocument();
   });
@@ -293,8 +444,15 @@ describe('where a website’s visitors come from', () => {
   it('explains itself when almost everybody came straight here', async () => {
     engineWith(
       [
-        { source: '', site: '', visitors: 132, pageViews: 380 },
-        { source: 'lobste.rs', site: 'lobste.rs', visitors: 2, pageViews: 5 },
+        { source: '', site: '', visitors: 132, pageViews: 380, addresses: 0, onlyAddress: '' },
+        {
+          source: 'lobste.rs',
+          site: 'lobste.rs',
+          visitors: 2,
+          pageViews: 5,
+          addresses: 1,
+          onlyAddress: 'lobste.rs',
+        },
       ],
       134,
     );
@@ -319,9 +477,9 @@ describe('where a website’s visitors come from', () => {
    * destination a mis-click away from somebody reading their own numbers.
    */
   it('never makes a source clickable', async () => {
-    engineWithAll(KINDS, SITES, PAGES);
+    engineWithAll(KINDS, SITES);
 
-    await showing('Sites');
+    await showingSites();
 
     await screen.findByText('Google');
 
@@ -345,45 +503,216 @@ describe('where a website’s visitors come from', () => {
   });
 });
 
-describe('reading the list by sending page instead', () => {
-  it('shows the pages the links were on when asked', async () => {
-    engineWithAll(KINDS, SITES, PAGES);
+describe('opening a site to the addresses it sent visitors from', () => {
+  /**
+   * Google Classroom is a page at classroom.google.com. Saying so costs a line rather than a
+   * press, and the row has nothing else to open to.
+   */
+  it('names the one address a site sent its visitors from, where that is not its name', async () => {
+    engineWithAll(KINDS, SITES);
 
-    await showing('Pages');
+    await showingSites();
+
+    expect(await screen.findByText('Google Classroom')).toBeInTheDocument();
+    expect(screen.getByText('classroom.google.com')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Google Classroom/ })).not.toBeInTheDocument();
+  });
+
+  it('says nothing more of a site whose one address is its name', async () => {
+    engineWithAll(KINDS, SITES);
+
+    await showingSites();
+
+    expect(await screen.findAllByText('lobste.rs')).toHaveLength(1);
+  });
+
+  it('says how many addresses a site sent its visitors from', async () => {
+    engineWithAll(KINDS, SITES);
+
+    await showingSites();
+
+    expect(await opener(/^Google\s*3 addresses/)).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  /** Most rows are never opened, so nothing is asked about an address until one is. */
+  it('asks for a site’s addresses only once somebody opens it', async () => {
+    const engine = engineWithAll(KINDS, SITES);
+
+    await showingSites();
+    await opener(/^Google/);
+
+    expect(engine.all().some((sent) => groupingIn(sent.path) === 'address')).toBe(false);
+
+    await userEvent.click(await opener(/^Google/));
+
+    expect(await screen.findByText('google.co.in')).toBeInTheDocument();
+
+    const asked = engine.all().filter((sent) => groupingIn(sent.path) === 'address');
+
+    expect(asked).toHaveLength(1);
+    expect(askedIn(asked[0]?.path ?? '').get('within')).toBe('Google');
+  });
+
+  it('opens to the addresses, and closes again', async () => {
+    engineWithAll(KINDS, SITES);
+
+    await showingSites();
+
+    const google = await opener(/^Google/);
+
+    await userEvent.click(google);
+
+    expect(google).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      await screen.findByRole('list', { name: 'Addresses Google sent visitors from' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('google.com')).toBeInTheDocument();
+    expect(screen.getByText('com.google.android.googlequicksearchbox')).toBeInTheDocument();
+
+    await userEvent.click(google);
+
+    expect(google).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.queryByRole('list', { name: 'Addresses Google sent visitors from' }),
+    ).not.toBeInTheDocument();
+  });
+
+  /** The row says which part of the screen it shows and hides, open or not. */
+  it('names the part of the screen it opens', async () => {
+    engineWithAll(KINDS, SITES);
+
+    await showingSites();
+
+    const google = await opener(/^Google/);
+    const held = google.getAttribute('aria-controls') ?? '';
+
+    expect(document.getElementById(held)).not.toBeNull();
+  });
+
+  /** Where a sender shared a page, the page is the address, quieter beside the site it is on. */
+  it('shows the page a site shared beside the site it is on', async () => {
+    engineWithAll(KINDS, SITES);
+
+    await showingSites();
+    await userEvent.click(await opener(/^news\.ycombinator\.com/));
 
     expect(await screen.findByText('/item')).toBeInTheDocument();
-    expect(screen.getByText('/s/analytics')).toBeInTheDocument();
+  });
+
+  /**
+   * Opening a row asks how the site's own visitors divide, and the shares add up to the site
+   * rather than to the period, whose share is on the row above them.
+   */
+  it('takes each address’s share against the site’s own visitors', async () => {
+    engineWithAll(KINDS, SITES);
+
+    await showingSites();
+    await userEvent.click(await opener(/^news\.ycombinator\.com/));
+
+    const opened = await screen.findByRole('list', {
+      name: 'Addresses news.ycombinator.com sent visitors from',
+    });
+
+    expect(within(opened).getByText('63%')).toBeInTheDocument();
+    expect(within(opened).getByText('38%')).toBeInTheDocument();
+  });
+
+  it('steps through a site with more addresses than fit beneath it', async () => {
+    engineWithAll(
+      KINDS,
+      [
+        {
+          source: 'spread.test',
+          site: 'spread.test',
+          visitors: 343,
+          pageViews: 749,
+          addresses: 14,
+          onlyAddress: '',
+        },
+      ],
+      { 'spread.test': SPREAD },
+    );
+
+    await showingSites();
+    await userEvent.click(await opener(/^spread\.test/));
+
+    const more = await screen.findByRole('navigation', { name: 'More addresses from spread.test' });
+
+    expect(within(more).getByText('1–10 of 14')).toBeInTheDocument();
+
+    await userEvent.click(within(more).getByRole('button', { name: /next/i }));
+
+    expect(await within(more).findByText('11–14 of 14')).toBeInTheDocument();
+  });
+
+  it('says so plainly when a site’s addresses cannot be read', async () => {
+    engineDoing(async (path) => {
+      const grouping = groupingIn(path);
+
+      if (grouping === 'address') {
+        return respondWith(503, {});
+      }
+
+      return respondWith(200, {
+        from: FROM,
+        to: TO,
+        grouping,
+        visitors: 500,
+        totalSources: SITES.length,
+        mostVisitors: 402,
+        sources: grouping === 'site' ? SITES : KINDS,
+      });
+    });
+
+    await showingSites();
+    await userEvent.click(await opener(/^Google/));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 
   /** A position in one list means nothing in another. */
   it('returns to the top of the list when the views are swapped', async () => {
-    engineWithAll(KINDS, MANY, PAGES);
+    engineWithAll(KINDS, MANY);
 
-    await showing('Sites');
+    await showingSites();
 
     await userEvent.click(await screen.findByRole('button', { name: /next/i }));
     expect(await screen.findByText('11–20 of 23')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Pages' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Overall' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Sites' }));
 
-    expect(await screen.findByText('/item')).toBeInTheDocument();
-    expect(screen.queryByText('11–20 of 23')).not.toBeInTheDocument();
+    expect(await screen.findByText('1–10 of 23')).toBeInTheDocument();
+  });
+
+  /** There is no third way of reading the card: a site's addresses are inside the site. */
+  it('offers the overall shape and the sites, and nothing else', async () => {
+    engineWithAll(KINDS, SITES);
+
+    show();
+
+    await screen.findByText('Search engines');
+
+    expect(screen.getAllByRole('radio').map((choice) => choice.textContent)).toStrictEqual([
+      'Overall',
+      'Sites',
+    ]);
   });
 });
 
 describe('moving through the whole list of sources', () => {
   it('says where in the list the reader is', async () => {
-    engineWithAll(KINDS, MANY, PAGES);
+    engineWithAll(KINDS, MANY);
 
-    await showing('Sites');
+    await showingSites();
 
     expect(await screen.findByText('1–10 of 23')).toBeInTheDocument();
   });
 
   it('brings back the next sources, and then the ones after those', async () => {
-    engineWithAll(KINDS, MANY, PAGES);
+    engineWithAll(KINDS, MANY);
 
-    await showing('Sites');
+    await showingSites();
 
     expect(await screen.findByText('1–10 of 23')).toBeInTheDocument();
 

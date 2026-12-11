@@ -13,7 +13,7 @@ import type {
   LocationGrouping,
   SeriesMetric,
   SoftwareGrouping,
-  SourceGrouping,
+  SourceListing,
   VisitPosition,
 } from '@/lib/api/schemas';
 
@@ -282,7 +282,7 @@ export function sourcesKey(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
-  grouping: SourceGrouping,
+  grouping: SourceListing,
   limit: number,
   offset: number,
 ) {
@@ -294,6 +294,32 @@ export function sourcesKey(
     window.to,
     population,
     grouping,
+    limit,
+    offset,
+  ] as const;
+}
+
+/**
+ * Beneath the source list's own key, so anything that lets go of a site's sources lets go of the
+ * addresses opened inside them too.
+ */
+export function sourceAddressesKey(
+  siteId: string,
+  window: AnalyticsWindow,
+  population: Population,
+  site: string,
+  limit: number,
+  offset: number,
+) {
+  return [
+    'sites',
+    siteId,
+    'sources',
+    window.from,
+    window.to,
+    population,
+    'address',
+    site,
     limit,
     offset,
   ] as const;

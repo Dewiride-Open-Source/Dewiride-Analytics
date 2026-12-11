@@ -171,43 +171,129 @@ public sealed class SiteSourcesTests(AnalyticsStackFixture stack)
     }
 
     /// <summary>
-    /// Grouped by page, the row is the address of the page the link was on — which article sent
-    /// the readers, rather than merely which site.
+    /// Opened, a site's row lists the addresses it was made of: where the browser named the page the
+    /// link was on, which article sent the readers rather than merely which site. The list holds
+    /// that row's visitors and nobody else's.
     /// </summary>
     [Fact]
-    public async Task Sending_Pages_Name_The_Page_The_Link_Was_On()
+    public async Task A_Site_Opens_To_The_Addresses_It_Was_Made_Of()
     {
         var siteId = Guid.NewGuid();
 
         await WriteAsync(
             From(siteId, Midnight.AddHours(1), "visitor-a", "https://news.ycombinator.com/item?id=1"),
             From(siteId, Midnight.AddHours(1), "visitor-b", "https://news.ycombinator.com/item?id=1"),
-            From(siteId, Midnight.AddHours(2), "visitor-c", "https://news.ycombinator.com/newest"));
+            From(siteId, Midnight.AddHours(2), "visitor-c", "https://news.ycombinator.com/newest"),
+            From(siteId, Midnight.AddHours(3), "visitor-d", "https://duckduckgo.com/"));
 
-        var sources = await PageOfSources(siteId, SourceGrouping.Page);
+        var sites = await PageOfSources(siteId);
+        var addresses = await PageOfSources(siteId, SourceGrouping.Address, within: "news.ycombinator.com");
 
-        sources.Sources.Select(source => source.Source)
+        var site = sites.Sources.Should().ContainSingle(source => source.Source == "news.ycombinator.com").Which;
+
+        site.Addresses.Should().Be(2);
+        site.OnlyAddress.Should().BeEmpty();
+        addresses.Sources.Select(source => source.Source)
             .Should().Equal("news.ycombinator.com/item", "news.ycombinator.com/newest");
-        sources.Sources.Select(source => source.Site)
+        addresses.Sources.Select(source => source.Site)
             .Should().Equal("news.ycombinator.com", "news.ycombinator.com");
+        addresses.Sources.Select(source => source.Visitors).Should().Equal(2, 1);
+        addresses.TotalVisitors.Should().Be(3);
     }
 
     /// <summary>
-    /// And carries nothing after the question mark. That part is somebody else's site holding
-    /// somebody else's state, and which article sent the readers is answered without it.
+    /// An address carries nothing after the question mark. That part is somebody else's site
+    /// holding somebody else's state, and which article sent the readers is answered without it.
     /// </summary>
     [Fact]
-    public async Task A_Sending_Page_Drops_Whatever_Followed_A_Question_Mark()
+    public async Task An_Address_Drops_Whatever_Followed_A_Question_Mark()
     {
         var siteId = Guid.NewGuid();
 
         await WriteAsync(
             From(siteId, Midnight.AddHours(1), "visitor-a", "https://elsewhere.test/post?token=secret-value"));
 
-        var sources = await PageOfSources(siteId, SourceGrouping.Page);
+        var sites = await PageOfSources(siteId);
+        var addresses = await PageOfSources(siteId, SourceGrouping.Address, within: "elsewhere.test");
 
-        sources.Sources.Select(source => source.Source).Should().Equal("elsewhere.test/post");
-        sources.Sources[0].Source.Should().NotContain("secret-value");
+        addresses.Sources.Select(source => source.Source).Should().Equal("elsewhere.test/post");
+        sites.Sources.Select(source => source.OnlyAddress).Should().Equal("elsewhere.test/post");
+        addresses.Sources[0].Source.Should().NotContain("secret-value");
+    }
+
+    /// <summary>
+    /// Most browsers name the site that sent the visit and not its page, and an address that is a
+    /// site alone reads as the site, without the slash after it that says nothing.
+    /// </summary>
+    [Fact]
+    public async Task An_Address_Naming_No_Page_Is_The_Site_Alone()
+    {
+        var siteId = Guid.NewGuid();
+
+        await WriteAsync(
+            From(siteId, Midnight.AddHours(1), "visitor-a", "https://www.google.com/"),
+            From(siteId, Midnight.AddHours(2), "visitor-b", "https://google.co.in"),
+            From(siteId, Midnight.AddHours(3), "visitor-c", "https://www.google.co.in/"));
+
+        var addresses = await PageOfSources(siteId, SourceGrouping.Address, within: "Google");
+
+        addresses.Sources.Select(source => source.Source).Should().Equal("google.co.in", "google.com");
+        addresses.Sources.Select(source => source.Visitors).Should().Equal(2, 1);
+    }
+
+    /// <summary>
+    /// A row made of one address says which, so a name such as Google Classroom says where its
+    /// visitors came from without being opened. A row made of several names none of them.
+    /// </summary>
+    [Fact]
+    public async Task A_Row_Made_Of_One_Address_Names_It()
+    {
+        var siteId = Guid.NewGuid();
+
+        await WriteAsync(
+            From(siteId, Midnight.AddHours(1), "pupil-1", "https://classroom.google.com/"),
+            From(siteId, Midnight.AddHours(1), "pupil-2", "https://classroom.google.com/"),
+            From(siteId, Midnight.AddHours(2), "searcher-1", "https://www.google.com/"),
+            From(siteId, Midnight.AddHours(2), "searcher-2", "https://www.google.de/"),
+            From(siteId, Midnight.AddHours(3), "nobody", referrer: null));
+
+        var sources = await PageOfSources(siteId);
+
+        var classroom = sources.Sources.Should().ContainSingle(source => source.Source == "Google Classroom").Which;
+        var search = sources.Sources.Should().ContainSingle(source => source.Source == "Google").Which;
+        var nowhere = sources.Sources.Should().ContainSingle(source => source.Source == string.Empty).Which;
+
+        classroom.Visitors.Should().Be(2);
+        classroom.Addresses.Should().Be(1);
+        classroom.OnlyAddress.Should().Be("classroom.google.com");
+        search.Addresses.Should().Be(2);
+        search.OnlyAddress.Should().BeEmpty();
+        nowhere.Addresses.Should().Be(0);
+        nowhere.OnlyAddress.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A visitor sent twice is counted once, under the first site that sent them, on the list of
+    /// sites and on the list of that site's addresses alike — so an opened row never holds more or
+    /// fewer visitors than the row says.
+    /// </summary>
+    [Fact]
+    public async Task A_Visitor_Sent_Twice_Belongs_To_The_First_Site_That_Sent_Them()
+    {
+        var siteId = Guid.NewGuid();
+
+        await WriteAsync(
+            From(siteId, Midnight.AddHours(1), "returning", "https://news.ycombinator.com/item", path: "/a"),
+            From(siteId, Midnight.AddHours(2), "returning", "https://duckduckgo.com/", path: "/b"));
+
+        var sites = await PageOfSources(siteId);
+        var first = await PageOfSources(siteId, SourceGrouping.Address, within: "news.ycombinator.com");
+        var second = await PageOfSources(siteId, SourceGrouping.Address, within: "DuckDuckGo");
+
+        sites.Sources.Select(source => source.Source).Should().Equal("news.ycombinator.com");
+        sites.Sources[0].PageViews.Should().Be(2);
+        first.Sources.Select(source => source.Source).Should().Equal("news.ycombinator.com/item");
+        second.Sources.Should().BeEmpty();
     }
 
     /// <summary>
@@ -373,6 +459,75 @@ public sealed class SiteSourcesTests(AnalyticsStackFixture stack)
     }
 
     /// <summary>
+    /// Google's name stands for its search pages alone. A class following its teacher's link from
+    /// Google Classroom is a link and is named for what it is, and a search from a country's Google
+    /// is still a search.
+    /// </summary>
+    [Fact]
+    public async Task Google_Classroom_Is_A_Link_Rather_Than_A_Search()
+    {
+        var siteId = Guid.NewGuid();
+
+        await WriteAsync(
+            From(siteId, Midnight.AddHours(1), "pupil-1", "https://classroom.google.com/"),
+            From(siteId, Midnight.AddHours(1), "pupil-2", "https://classroom.google.com/c/course"),
+            From(siteId, Midnight.AddHours(2), "searcher", "https://www.google.co.in/"));
+
+        var bySite = await PageOfSources(siteId);
+        var byKind = await PageOfSources(siteId, SourceGrouping.Kind);
+
+        bySite.Sources.Select(source => source.Source).Should().Equal("Google Classroom", "Google");
+        bySite.Sources.Select(source => source.Visitors).Should().Equal(2, 1);
+        byKind.Sources.Select(source => source.Source).Should().Equal("link", "search");
+        byKind.Sources.Select(source => source.Visitors).Should().Equal(2, 1);
+    }
+
+    /// <summary>
+    /// Any other Google address the catalogue does not name stands for itself, as a link: a shared
+    /// document is not a search, and neither is anything else Google runs on an address of its own.
+    /// </summary>
+    [Fact]
+    public async Task Another_Google_Address_Stands_For_Itself()
+    {
+        var siteId = Guid.NewGuid();
+
+        await WriteAsync(
+            From(siteId, Midnight.AddHours(1), "reader-1", "https://docs.google.com/document/d/abc/edit"),
+            From(siteId, Midnight.AddHours(2), "reader-2", "https://sites.google.com/view/a-class"));
+
+        var bySite = await PageOfSources(siteId);
+        var byKind = await PageOfSources(siteId, SourceGrouping.Kind);
+
+        bySite.Sources.Select(source => source.Source).Should().BeEquivalentTo("docs.google.com", "sites.google.com");
+        byKind.Sources.Select(source => source.Source).Should().Equal("link");
+        byKind.Sources[0].Visitors.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Google's Android application is named by its package when a browser opened from it reports
+    /// where the visit came from, and it is the search engine it is.
+    /// </summary>
+    [Fact]
+    public async Task Google_Android_Application_Is_Google_Search()
+    {
+        var siteId = Guid.NewGuid();
+
+        await WriteAsync(
+            From(siteId, Midnight.AddHours(1), "on-a-phone", "android-app://com.google.android.googlequicksearchbox/"),
+            From(siteId, Midnight.AddHours(2), "at-a-desk", "https://www.google.com/"));
+
+        var bySite = await PageOfSources(siteId);
+        var byKind = await PageOfSources(siteId, SourceGrouping.Kind);
+        var addresses = await PageOfSources(siteId, SourceGrouping.Address, within: "Google");
+
+        bySite.Sources.Select(source => source.Source).Should().Equal("Google");
+        bySite.Sources[0].Visitors.Should().Be(2);
+        byKind.Sources.Select(source => source.Source).Should().Equal("search");
+        addresses.Sources.Select(source => source.Source)
+            .Should().BeEquivalentTo("com.google.android.googlequicksearchbox", "google.com");
+    }
+
+    /// <summary>
     /// The question a list of hostnames cannot answer: how much of an audience search brings,
     /// without the reader having to know which of the names are search engines.
     /// </summary>
@@ -428,7 +583,8 @@ public sealed class SiteSourcesTests(AnalyticsStackFixture stack)
         Guid siteId,
         SourceGrouping grouping = SourceGrouping.Site,
         int limit = 10,
-        int offset = 0) =>
+        int offset = 0,
+        string? within = null) =>
         stack.Services.GetRequiredService<ITelemetryQueries>().GetSiteSourcesAsync(
             Scope(siteId),
             new SiteSourcesQuery(
@@ -436,7 +592,8 @@ public sealed class SiteSourcesTests(AnalyticsStackFixture stack)
                 grouping,
                 Measured,
                 limit,
-                offset),
+                offset,
+                within),
             Cancellation.Token);
 
     private Task WriteAsync(params RawEvent[] events) =>

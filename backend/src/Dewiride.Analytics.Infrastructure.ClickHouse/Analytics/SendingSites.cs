@@ -23,6 +23,13 @@ namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 /// not match.
 /// </para>
 /// <para>
+/// A name the catalogue marks as standing for its bare address alone matches only where it is the
+/// first label left once <c>www.</c> is cut — <c>google.co.in</c>, never
+/// <c>classroom.google.com</c>. Any other address under such a name is looked up whole, so the
+/// catalogue can still name it, and is otherwise a site of its own: named by its address and
+/// counted as a link.
+/// </para>
+/// <para>
 /// Written once here because several statements need it: the one that ranks where a window's
 /// visitors came from, the one that opens a single visit, the one that rebuilds what each visit
 /// was so a reader can narrow to the sites that sent them, the one that lists visits with what
@@ -34,8 +41,9 @@ namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 /// </para>
 /// <para>
 /// Every value it depends on is bound by the caller from <see cref="Parameters"/> — the site's
-/// own address, the approximate public-suffix list, and the three parallel catalogue arrays.
-/// Nothing here is concatenated from anything a caller supplied.
+/// own address, the approximate public-suffix list, the three parallel catalogue arrays, and the
+/// names that stand for their bare address alone. Nothing here is concatenated from anything a
+/// caller supplied.
 /// </para>
 /// </remarks>
 internal static class SendingSites
@@ -45,6 +53,7 @@ internal static class SendingSites
     private const string SourceKeysParameter = "source_keys";
     private const string SourceNamesParameter = "source_names";
     private const string SourceChannelsParameter = "source_channels";
+    private const string BareAddressKeysParameter = "bare_address_keys";
 
     /// <summary>Where a carried-through column sits in the statement this writes.</summary>
     private const string ColumnIndent = "\n            ";
@@ -68,6 +77,8 @@ internal static class SendingSites
     private static readonly string[] SourceNames = [.. TrafficSources.Names];
 
     private static readonly string[] SourceChannels = [.. TrafficSources.Channels];
+
+    private static readonly string[] BareAddressKeys = [.. TrafficSources.BareAddressKeys];
 
     /// <summary>
     /// The activity a period itself holds.
@@ -206,8 +217,8 @@ internal static class SendingSites
         Reduction(window, string.Join($",{ColumnIndent}", carried));
 
     /// <summary>
-    /// What the reduction needs bound: the measured site's own address, and the catalogue as three
-    /// parallel arrays.
+    /// What the reduction needs bound: the measured site's own address, the catalogue as three
+    /// parallel arrays, and the names in it that stand for their bare address alone.
     /// </summary>
     /// <remarks>
     /// The catalogue is applied when the question is asked rather than resolved into a stored
@@ -223,7 +234,7 @@ internal static class SendingSites
     /// from the site catalogue and never from a request, so a caller cannot decide whose traffic is
     /// left out of somebody else's answer.
     /// </param>
-    /// <returns>The five values, in the order the statements bind them.</returns>
+    /// <returns>The six values, in the order the statements bind them.</returns>
     public static QueryParameter[] Parameters(string siteDomain) =>
     [
         new(SiteDomainParameter, siteDomain),
@@ -231,6 +242,7 @@ internal static class SendingSites
         new(SourceKeysParameter, SourceKeys),
         new(SourceNamesParameter, SourceNames),
         new(SourceChannelsParameter, SourceChannels),
+        new(BareAddressKeysParameter, BareAddressKeys),
     ];
 
     /// <summary>
@@ -271,14 +283,15 @@ internal static class SendingSites
                     *,
                     splitByChar('.', sending_host) AS labels,
                     multiIf(
-                        length(labels) < 2, sending_host,
+                        length(labels) < 2, 1,
                         length(labels) > 2
                             AND has({second_levels:Array(String)}, arrayElement(labels, -2)),
-                            arrayElement(labels, -3),
-                        arrayElement(labels, -2)) AS sending_name,
-                    if(
-                        has({source_keys:Array(String)}, sending_host),
-                        sending_host,
+                            length(labels) - 2,
+                        length(labels) - 1) AS name_at,
+                    arrayElement(labels, name_at) AS sending_name,
+                    multiIf(
+                        has({source_keys:Array(String)}, sending_host), sending_host,
+                        name_at > 1 AND has({bare_address_keys:Array(String)}, sending_name), sending_host,
                         sending_name) AS catalogue_key
                 FROM arrived
             ),

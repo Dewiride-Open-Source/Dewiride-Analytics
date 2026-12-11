@@ -741,21 +741,31 @@ public sealed record SiteSources(
 /// One source and how many of a window's visitors it sent.
 /// </summary>
 /// <param name="Source">
-/// The sending site's address, or that address with the sending page's path after it, depending
-/// on how the list was grouped. Empty when the arrival named nowhere, which is a row on the list
-/// rather than one to be dropped.
+/// What the row stands for, depending on how the list was grouped: a kind of source, the name of
+/// the site that sent the visitors, or one address that site sent them from. Empty when the
+/// arrival named nowhere, which is a row on the list rather than one to be dropped.
 /// </param>
 /// <param name="Site">
-/// The sending site's address on its own. The same as <paramref name="Source"/> on a site list,
-/// and what lets a page list show where a page belongs without parsing the address on screen.
+/// The sending site's name on its own, and empty on a list of kinds. The same as
+/// <paramref name="Source"/> on a list of sites, and what a list of addresses is narrowed by.
 /// </param>
 /// <param name="Visitors">Distinct visitors, on the same daily terms as the headline count.</param>
 /// <param name="PageViews">Pages those visitors went on to be delivered.</param>
+/// <param name="Addresses">
+/// How many different addresses those visitors were sent from, and none for visitors nothing
+/// sent.
+/// </param>
+/// <param name="OnlyAddress">
+/// That address where there was exactly one, and otherwise empty. What lets a row whose name is
+/// not its address say where its visitors came from without being opened.
+/// </param>
 public readonly record struct SiteSourceRow(
     string Source,
     string Site,
     long Visitors,
-    long PageViews);
+    long PageViews,
+    long Addresses,
+    string OnlyAddress);
 
 /// <summary>
 /// One kind of device and how much of a window's audience was on it.

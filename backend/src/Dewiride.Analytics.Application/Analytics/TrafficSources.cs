@@ -15,7 +15,39 @@ namespace Dewiride.Analytics.Application.Analytics;
 /// </param>
 /// <param name="Name">What the site is called on screen.</param>
 /// <param name="Channel">What kind of thing it is.</param>
-public readonly record struct TrafficSource(string Key, string Name, SourceChannel Channel);
+/// <param name="Reach">
+/// Which of the addresses under a name the entry stands for. Every one of them, unless the site
+/// keeps unrelated services on addresses of their own.
+/// </param>
+public readonly record struct TrafficSource(
+    string Key,
+    string Name,
+    SourceChannel Channel,
+    SourceReach Reach = SourceReach.EveryAddress);
+
+/// <summary>
+/// Which of the addresses under a site's name a catalogue entry keyed on that name stands for.
+/// </summary>
+public enum SourceReach
+{
+    /// <summary>
+    /// Every address under the name: <c>search.yahoo.co.jp</c> is Yahoo as much as
+    /// <c>yahoo.com</c> is.
+    /// </summary>
+    EveryAddress = 1,
+
+    /// <summary>
+    /// The name under its suffix, with or without <c>www.</c> in front, and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// For a site that keeps unrelated services on addresses of their own. <c>google.co.in</c> is a
+    /// search, and <c>classroom.google.com</c> is a teacher sharing a link with a class: filed under
+    /// the search engine, it would be counted as somebody searching. Any other address under such a
+    /// name is a site in its own right, named by its address and counted as a link, unless the
+    /// catalogue names that address itself.
+    /// </remarks>
+    BareAddress = 2,
+}
 
 /// <summary>
 /// The sites a visitor is commonly sent by, and what kind of thing each one is.
@@ -43,6 +75,14 @@ public readonly record struct TrafficSource(string Key, string Name, SourceChann
 /// It exists for the addresses where reducing to the site's name gives the wrong answer:
 /// <c>mail.google.com</c> is somebody sending a link to somebody, not a search, and counting it
 /// under search engines would overstate the one figure this card exists to give honestly.
+/// </para>
+/// <para>
+/// <b>Google's name stands for its search pages alone</b> — <see cref="SourceReach.BareAddress"/>.
+/// Google runs dozens of services on addresses of their own, from classrooms to shared documents,
+/// and reducing every one of them to the search engine would count a class following its teacher's
+/// link as a class searching. Its search pages answer on the bare name under a country's suffix,
+/// so that is all the name matches; every other address under it is named by its address and
+/// counted as a link unless an entry here names it.
 /// </para>
 /// <para>
 /// <b>Absence from this catalogue is not a failure.</b> Anything unlisted is a link from another
@@ -81,13 +121,17 @@ public static class TrafficSources
         new("mail.google.com", "Gmail", SourceChannel.Link),
         new("news.google.com", "Google News", SourceChannel.Link),
         new("translate.google.com", "Google Translate", SourceChannel.Link),
+        new("classroom.google.com", "Google Classroom", SourceChannel.Link),
         new("gemini.google.com", "Gemini", SourceChannel.Assistant),
         new("chat.openai.com", "ChatGPT", SourceChannel.Assistant),
         new("copilot.microsoft.com", "Copilot", SourceChannel.Assistant),
+
+        // Android applications, which a browser opened from one names by their package.
         new("com.google.android.gm", "Gmail", SourceChannel.Link),
+        new("com.google.android.googlequicksearchbox", "Google", SourceChannel.Search),
 
         // Search engines.
-        new("google", "Google", SourceChannel.Search),
+        new("google", "Google", SourceChannel.Search, SourceReach.BareAddress),
         new("bing", "Bing", SourceChannel.Search),
         new("yahoo", "Yahoo", SourceChannel.Search),
         new("duckduckgo", "DuckDuckGo", SourceChannel.Search),
@@ -145,6 +189,12 @@ public static class TrafficSources
 
     /// <summary>What each catalogued source is called, in the order <see cref="Keys"/> holds.</summary>
     public static ImmutableArray<string> Names { get; } = [.. All.Select(source => source.Name)];
+
+    /// <summary>
+    /// The names that stand for their bare address alone — see <see cref="SourceReach.BareAddress"/>.
+    /// </summary>
+    public static ImmutableArray<string> BareAddressKeys { get; } =
+        [.. All.Where(source => source.Reach == SourceReach.BareAddress).Select(source => source.Key)];
 
     /// <summary>What kind each catalogued source is, in the order <see cref="Keys"/> holds.</summary>
     public static ImmutableArray<string> Channels { get; } =

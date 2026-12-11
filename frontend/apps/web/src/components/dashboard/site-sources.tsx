@@ -2,7 +2,7 @@
 
 import { Share2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Ring } from '@/components/charts/ring';
 import {
   ListEmpty,
@@ -17,10 +17,10 @@ import { Card } from '@/components/ui/card';
 import { FailureNotice } from '@/components/ui/failure-notice';
 import type { Population } from '@/lib/analytics/people-only';
 import type { AnalyticsWindow } from '@/lib/analytics/period';
-import type { SiteSource, SourceGrouping, SourceKind } from '@/lib/api/schemas';
+import type { SiteSource, SourceKind, SourceListing } from '@/lib/api/schemas';
 import type { ChartPalette } from '@/lib/charts/palette';
 import { type SlicePaint, softened } from '@/lib/charts/ring';
-import { useSources } from '@/lib/queries/sites';
+import { useSourceAddresses, useSources } from '@/lib/queries/sites';
 
 interface SiteSourcesProps {
   readonly siteId: string;
@@ -35,12 +35,12 @@ const PER_PAGE = 10;
 /**
  * Where a website's visitors came from, over a period.
  *
- * One list read three ways rather than three cards, and they answer the same question at widening
+ * One list read two ways rather than two cards, and they answer the same question at widening
  * detail. It opens on the overall shape — how much of an audience search brings, how much arrives
  * by nothing that named itself — because a list of website addresses answers that only for a
- * reader who already knows which of the names are search engines. Sites narrows it to who, and
- * pages to which article. Switching returns to the top, since a position in one list means
- * nothing in another.
+ * reader who already knows which of the names are search engines. Sites narrows it to who, and a
+ * site opens to the addresses it sent its visitors from, which is where a shared page shows.
+ * Switching returns to the top, since a position in one list means nothing in another.
  *
  * The screen above gives this a key that changes with the website and the period, so choosing
  * either starts a fresh list rather than leaving somebody on the fourth screenful of a list that
@@ -48,11 +48,11 @@ const PER_PAGE = 10;
  */
 export function SiteSources({ siteId, window, population }: SiteSourcesProps) {
   const t = useTranslations('dashboard.sources');
-  const [grouping, setGrouping] = useState<SourceGrouping>('kind');
+  const [grouping, setGrouping] = useState<SourceListing>('kind');
   const [offset, setOffset] = useState(0);
   const sources = useSources(siteId, window, population, grouping, PER_PAGE, offset);
 
-  function regroup(next: SourceGrouping) {
+  function regroup(next: SourceListing) {
     setGrouping(next);
     setOffset(0);
   }
@@ -70,58 +70,12 @@ export function SiteSources({ siteId, window, population }: SiteSourcesProps) {
   }
 
   return (
-    <SourceList
-      sources={sources.data.sources}
-      visitors={sources.data.visitors}
-      totalSources={sources.data.totalSources}
-      mostVisitors={sources.data.mostVisitors}
-      grouping={grouping}
-      offset={offset}
-      busy={sources.isFetching}
-      onRegroup={regroup}
-      onMove={setOffset}
-    />
-  );
-}
-
-interface SourceListProps {
-  /** The slice on screen, busiest first, as the engine returned it. */
-  readonly sources: readonly SiteSource[];
-  /** Visitors across the whole period, which every share is taken against. */
-  readonly visitors: number;
-  /** How many sources the period holds altogether. */
-  readonly totalSources: number;
-  /** Visitors from the busiest source, which every bar is drawn against. */
-  readonly mostVisitors: number;
-  readonly grouping: SourceGrouping;
-  /** How many sources were passed over to reach this slice. */
-  readonly offset: number;
-  /** Whether the next slice is still being read. */
-  readonly busy: boolean;
-  readonly onRegroup: (grouping: SourceGrouping) => void;
-  readonly onMove: (offset: number) => void;
-}
-
-function SourceList({
-  sources,
-  visitors,
-  totalSources,
-  mostVisitors,
-  grouping,
-  offset,
-  busy,
-  onRegroup,
-  onMove,
-}: SourceListProps) {
-  const t = useTranslations('dashboard.sources');
-
-  return (
     <Card className="flex flex-col gap-4 p-5 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-base font-semibold text-foreground">{t('title')}</h2>
           <p className="text-sm text-foreground-muted tabular-nums">
-            {t('total', { count: visitors })}
+            {t('total', { count: sources.data.visitors })}
           </p>
         </div>
         <ListSwitch
@@ -129,31 +83,26 @@ function SourceList({
           options={[
             { value: 'kind', label: t('grouping.kind') },
             { value: 'site', label: t('grouping.site') },
-            { value: 'page', label: t('grouping.page') },
           ]}
           value={grouping}
-          onChange={onRegroup}
+          onChange={regroup}
         />
       </header>
 
       {grouping === 'kind' ? (
-        <SourceKinds sources={sources} visitors={visitors} />
+        <SourceKinds sources={sources.data.sources} visitors={sources.data.visitors} />
       ) : (
         <ul className="flex flex-col gap-0.5">
-          {sources.map((source) => (
-            <RankedRow
+          {sources.data.sources.map((source) => (
+            <SiteRow
               key={source.source === '' ? 'direct' : source.source}
-              name={<SourceName source={source} />}
-              detail={
-                <>
-                  {t('visitors', { count: source.visitors })}
-                  <span aria-hidden> · </span>
-                  {t('views', { count: source.pageViews })}
-                </>
-              }
-              part={source.visitors}
-              whole={visitors}
-              most={mostVisitors}
+              source={source}
+              visitors={sources.data.visitors}
+              mostVisitors={sources.data.mostVisitors}
+              besideOpeners={sources.data.sources.some(opensToAddresses)}
+              siteId={siteId}
+              window={window}
+              population={population}
             />
           ))}
         </ul>
@@ -165,7 +114,7 @@ function SourceList({
         leaves that looking like a finding rather than what it usually is — people arriving by ways
         that do not carry a link.
       */}
-      {mostlyDirect(sources, visitors) ? (
+      {mostlyDirect(sources.data.sources, sources.data.visitors) ? (
         <p className="rounded-md bg-surface-muted px-3 py-2 text-sm text-foreground-muted">
           {t('mostlyDirect')}
         </p>
@@ -174,11 +123,11 @@ function SourceList({
       <RankedNav
         label={t('nav.label')}
         offset={offset}
-        shown={sources.length}
-        total={totalSources}
+        shown={sources.data.sources.length}
+        total={sources.data.totalSources}
         step={PER_PAGE}
-        busy={busy}
-        onMove={onMove}
+        busy={sources.isFetching}
+        onMove={setOffset}
       />
     </Card>
   );
@@ -232,13 +181,7 @@ function SourceKinds({ sources, visitors }: SourceKindsProps) {
             key={source.source === '' ? 'direct' : source.source}
             fill={SOURCE_PAINTS[slice].fill}
             name={<span className="text-sm text-foreground">{named(slice)}</span>}
-            detail={
-              <>
-                {t('visitors', { count: source.visitors })}
-                <span aria-hidden> · </span>
-                {t('views', { count: source.pageViews })}
-              </>
-            }
+            detail={<Counts source={source} />}
             part={source.visitors}
             whole={visitors}
           />
@@ -248,30 +191,193 @@ function SourceKinds({ sources, visitors }: SourceKindsProps) {
   );
 }
 
+interface SiteRowProps {
+  readonly source: SiteSource;
+  /** Visitors across the whole period, which the row's share is taken against. */
+  readonly visitors: number;
+  /** Visitors from the busiest source, which the row's bar is drawn against. */
+  readonly mostVisitors: number;
+  /** Whether any row on screen opens, so this one lines its name up with theirs. */
+  readonly besideOpeners: boolean;
+  readonly siteId: string;
+  readonly window: AnalyticsWindow;
+  readonly population: Population;
+}
+
 /**
- * What one row is called.
+ * One site that sent visitors, and the addresses it sent them from.
  *
- * Written as text and never as a link. The address comes from whoever visited the site, so a
- * clickable one would put a stranger’s destination a mis-click away from the person reading their
- * own numbers.
- *
- * A page row is shown as its site with the rest of the address quieter beside it, so a screenful
- * of pages from one place still reads as a list of pages rather than of near-identical addresses.
+ * A site whose visitors all came from one address names it beneath, when the address is not its
+ * name already: Google Classroom is a page at classroom.google.com, and saying so costs a line
+ * rather than a click. A site with several opens to them, and they are only asked for then, since
+ * most rows are never opened.
  */
-function SourceName({ source }: { readonly source: SiteSource }) {
+function SiteRow({
+  source,
+  visitors,
+  mostVisitors,
+  besideOpeners,
+  siteId,
+  window,
+  population,
+}: SiteRowProps) {
+  const [open, setOpen] = useState(false);
+  const held = useId();
+  const opens = opensToAddresses(source);
+
+  return (
+    <RankedRow
+      name={<SiteName source={source} />}
+      hint={source.source === '' ? undefined : source.source}
+      detail={<Counts source={source} />}
+      part={source.visitors}
+      whole={visitors}
+      most={mostVisitors}
+      opens={opens ? { open, controls: held, onToggle: () => setOpen(!open) } : undefined}
+      besideOpeners={besideOpeners}
+    >
+      {opens ? (
+        <div id={held} hidden={!open} className="ms-4 mt-1 mb-2 border-s border-border ps-3">
+          {open && (
+            <SiteAddresses
+              site={source.site}
+              siteId={siteId}
+              window={window}
+              population={population}
+            />
+          )}
+        </div>
+      ) : null}
+    </RankedRow>
+  );
+}
+
+/**
+ * What a site's row is called.
+ *
+ * Written as text and never as a link. The name and its addresses come from whoever visited the
+ * site, so a clickable one would put a stranger’s destination a mis-click away from the person
+ * reading their own numbers.
+ */
+function SiteName({ source }: { readonly source: SiteSource }) {
   const t = useTranslations('dashboard.sources');
 
   if (source.source === '') {
     return <span className="text-foreground-muted">{t('direct')}</span>;
   }
 
-  const rest = source.source.slice(source.site.length);
+  return (
+    <>
+      <span className="block truncate">{source.source}</span>
+      {opensToAddresses(source) ? (
+        <span className="block truncate text-xs text-foreground-muted">
+          {t('addresses', { count: source.addresses })}
+        </span>
+      ) : null}
+      {source.onlyAddress !== '' && source.onlyAddress !== source.source ? (
+        <bdi dir="ltr" className="block truncate text-xs text-foreground-muted">
+          {source.onlyAddress}
+        </bdi>
+      ) : null}
+    </>
+  );
+}
+
+interface SiteAddressesProps {
+  /** The site as the list of sites names it. */
+  readonly site: string;
+  readonly siteId: string;
+  readonly window: AnalyticsWindow;
+  readonly population: Population;
+}
+
+/**
+ * The addresses one site sent a period's visitors from, busiest first.
+ *
+ * Each share is of the site's own visitors rather than of the period's, because what somebody
+ * opening a row asks is how that site's visitors divide between its addresses — and the shares
+ * add up to the site, with the site's own share stated on the row above them.
+ */
+function SiteAddresses({ site, siteId, window, population }: SiteAddressesProps) {
+  const t = useTranslations('dashboard.sources');
+  const [offset, setOffset] = useState(0);
+  const addresses = useSourceAddresses(siteId, window, population, site, PER_PAGE, offset);
+
+  if (addresses.isError) {
+    return <FailureNotice error={addresses.error} className="my-2" />;
+  }
+
+  if (addresses.isPending) {
+    return <div className="my-1 h-20 animate-pulse rounded-md bg-surface-muted" />;
+  }
+
+  if (addresses.data.totalSources === 0) {
+    return <p className="px-2.5 py-2 text-sm text-foreground-muted">{t('noAddresses')}</p>;
+  }
 
   return (
-    <bdi>
-      {source.site}
-      {rest === '' ? null : <span className="text-foreground-muted">{rest}</span>}
-    </bdi>
+    <div className="flex flex-col gap-2">
+      <ul aria-label={t('addressesOf', { site })} className="flex flex-col gap-0.5">
+        {addresses.data.sources.map((address) => (
+          <RankedRow
+            key={address.source}
+            name={<AddressName address={address.source} />}
+            hint={address.source}
+            dir="ltr"
+            detail={<Counts source={address} />}
+            part={address.visitors}
+            whole={addresses.data.visitors}
+            most={addresses.data.mostVisitors}
+          />
+        ))}
+      </ul>
+      <RankedNav
+        label={t('addressesNav', { site })}
+        offset={offset}
+        shown={addresses.data.sources.length}
+        total={addresses.data.totalSources}
+        step={PER_PAGE}
+        busy={addresses.isFetching}
+        onMove={setOffset}
+      />
+    </div>
+  );
+}
+
+/**
+ * One address, as the site it is on with the rest of it quieter beside it, so a list of pages on
+ * one site still reads as a list of pages rather than of near-identical addresses.
+ */
+function AddressName({ address }: { readonly address: string }) {
+  const at = address.indexOf('/');
+
+  if (at < 0) {
+    return address;
+  }
+
+  return (
+    <>
+      {address.slice(0, at)}
+      <span className="text-foreground-muted">{address.slice(at)}</span>
+    </>
+  );
+}
+
+/** Whether a site sent its visitors from more than one address, and so opens to them. */
+function opensToAddresses(source: SiteSource): boolean {
+  return source.addresses > 1;
+}
+
+/** How many visitors a row stands for, and how much they read. */
+function Counts({ source }: { readonly source: SiteSource }) {
+  const t = useTranslations('dashboard.sources');
+
+  return (
+    <>
+      {t('visitors', { count: source.visitors })}
+      <span aria-hidden> · </span>
+      {t('views', { count: source.pageViews })}
+    </>
   );
 }
 

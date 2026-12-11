@@ -57,6 +57,16 @@ public sealed record MailContent
     public IReadOnlyList<MailFact> Facts { get; init; } = [];
 
     /// <summary>
+    /// Lines the reader is to copy exactly as they are, where the message carries any.
+    /// </summary>
+    /// <remarks>
+    /// Set apart from the paragraphs in a monospaced face, one entry per line, because these are
+    /// pasted somewhere rather than read: a line broken where a sentence would break, or wrapped by
+    /// a client that took it for prose, is a line that no longer works once it has been pasted.
+    /// </remarks>
+    public IReadOnlyList<string> Code { get; init; } = [];
+
+    /// <summary>
     /// The small print: how long a link lasts, and what to do if the message was not expected.
     /// </summary>
     /// <remarks>

@@ -1,0 +1,133 @@
+﻿--- To ---
+reader@example.com
+
+--- Greeted as ---
+Jagdish
+
+--- Subject ---
+Start measuring example.com
+
+--- Idempotency key ---
+example:5:2c006cc40e58a2ed3fc45d6c0c90154f
+
+--- Plain text ---
+Start measuring example.com
+===========================
+
+Hi Jagdish,
+
+Paste these two lines into example.com once.
+
+<script defer src="https://analytics.example.com/dw.js" data-site="0190d1c4-6e7a-7b3e-9f00-5a1c2b3d4e5f"></script>
+<noscript><img src="https://analytics.example.com/collect/pixel.gif?site=0190d1c4-6e7a-7b3e-9f00-5a1c2b3d4e5f" referrerpolicy="no-referrer-when-downgrade" alt="" width="1" height="1" style="position:absolute"></noscript>
+
+Open your dashboard:
+https://analytics.example.com/app
+
+On WordPress, our plugin adds them for you.
+
+--
+Dewiride Analytics · analytics.example.com
+Sent to reader@example.com about the account it is used for.
+
+--- HTML ---
+<!doctype html>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Start measuring example.com</title>
+<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+<style>:root { color-scheme:light dark; supported-color-schemes:light dark; }
+body,table,td,p,a { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+table,td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
+p,td,div { mso-line-height-rule:exactly; }
+img { -ms-interpolation-mode:bicubic; border:0; outline:none; text-decoration:none; }
+a { color:#5b3bc4; }
+@media (prefers-color-scheme: dark) {
+  .dw-page { background:#08070e !important; }
+  .dw-card { background:#161526 !important;border-color:#332f52 !important;box-shadow:0 0 0 1px rgba(167,139,250,0.12),0 18px 40px -14px rgba(0,0,0,0.8) !important; }
+  .dw-panel { background:#1e1c33 !important;border-color:#332f52 !important; }
+  .dw-heading { color:#f3f2f9 !important; }
+  .dw-text { color:#f3f2f9 !important; }
+  .dw-figure { color:#f3f2f9 !important; }
+  .dw-code { color:#f3f2f9 !important; }
+  .dw-muted { color:#b0adc4 !important; }
+  .dw-subtle { color:#9a97b0 !important; }
+  .dw-rule { border-color:#332f52 !important; }
+  .dw-mark { color:#c4b0ff !important; }
+  .dw-link { color:#c4b0ff !important; }
+  .dw-button { background:#a78bfa !important;color:#150a33 !important; }
+}
+[data-ogsc] .dw-page,.dw-page[data-ogsc],[data-ogsb] .dw-page,.dw-page[data-ogsb] { background:#08070e !important; }
+[data-ogsc] .dw-card,.dw-card[data-ogsc],[data-ogsb] .dw-card,.dw-card[data-ogsb] { background:#161526 !important;border-color:#332f52 !important;box-shadow:0 0 0 1px rgba(167,139,250,0.12),0 18px 40px -14px rgba(0,0,0,0.8) !important; }
+[data-ogsc] .dw-panel,.dw-panel[data-ogsc],[data-ogsb] .dw-panel,.dw-panel[data-ogsb] { background:#1e1c33 !important;border-color:#332f52 !important; }
+[data-ogsc] .dw-heading,.dw-heading[data-ogsc],[data-ogsb] .dw-heading,.dw-heading[data-ogsb] { color:#f3f2f9 !important; }
+[data-ogsc] .dw-text,.dw-text[data-ogsc],[data-ogsb] .dw-text,.dw-text[data-ogsb] { color:#f3f2f9 !important; }
+[data-ogsc] .dw-figure,.dw-figure[data-ogsc],[data-ogsb] .dw-figure,.dw-figure[data-ogsb] { color:#f3f2f9 !important; }
+[data-ogsc] .dw-code,.dw-code[data-ogsc],[data-ogsb] .dw-code,.dw-code[data-ogsb] { color:#f3f2f9 !important; }
+[data-ogsc] .dw-muted,.dw-muted[data-ogsc],[data-ogsb] .dw-muted,.dw-muted[data-ogsb] { color:#b0adc4 !important; }
+[data-ogsc] .dw-subtle,.dw-subtle[data-ogsc],[data-ogsb] .dw-subtle,.dw-subtle[data-ogsb] { color:#9a97b0 !important; }
+[data-ogsc] .dw-rule,.dw-rule[data-ogsc],[data-ogsb] .dw-rule,.dw-rule[data-ogsb] { border-color:#332f52 !important; }
+[data-ogsc] .dw-mark,.dw-mark[data-ogsc],[data-ogsb] .dw-mark,.dw-mark[data-ogsb] { color:#c4b0ff !important; }
+[data-ogsc] .dw-link,.dw-link[data-ogsc],[data-ogsb] .dw-link,.dw-link[data-ogsb] { color:#c4b0ff !important; }
+[data-ogsc] .dw-button,.dw-button[data-ogsc],[data-ogsb] .dw-button,.dw-button[data-ogsb] { background:#a78bfa !important;color:#150a33 !important; }
+
+@media only screen and (max-width: 620px) {
+  .dw-shell { width:100% !important; }
+  .dw-pad { padding-left:24px !important; padding-right:24px !important; }
+  .dw-panel-pad { padding-left:18px !important; padding-right:18px !important; }
+  .dw-heading { font-size:22px !important; line-height:30px !important; }
+}</style>
+</head>
+<body class="dw-page" style="margin:0;padding:0;width:100%;background:#f1eff9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Two lines on your website, and the visits start arriving.&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;&#8199;&#65279;</div>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dw-page" style="background:#f1eff9;">
+  <tr><td align="center" style="padding:32px 12px 40px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="dw-shell" style="width:600px;max-width:600px;">
+      <tr><td style="padding:0 8px 16px;">
+        <span class="dw-mark" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;letter-spacing:0.02em;color:#5b3bc4;">Dewiride Analytics</span>
+      </td></tr>
+      <tr><td class="dw-card" style="background:#ffffff;border:1px solid #e3dff1;border-radius:14px;box-shadow:0 1px 2px rgba(23,22,31,0.05),0 14px 32px -10px rgba(116,86,224,0.22);">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+          <tr><td class="dw-pad" style="padding:36px 40px 40px;">
+            <h1 class="dw-heading" style="margin:0 0 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:25px;line-height:33px;font-weight:600;letter-spacing:-0.02em;color:#17161f;">Start measuring example.com</h1>
+            <p class="dw-text" style="margin:0 0 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:25px;color:#17161f;">Hi Jagdish,</p>
+            <p class="dw-text" style="margin:0 0 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:25px;color:#17161f;">Paste these two lines into example.com once.</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dw-panel" style="margin:4px 0 24px;background:#f7f5fd;border:1px solid #e3dff1;border-radius:12px;">
+<tr><td class="dw-panel-pad dw-code" style="padding:14px 20px;font-family:SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:21px;color:#17161f;word-break:break-all;overflow-wrap:anywhere;">&lt;script defer src=&quot;https://analytics.example.com/dw.js&quot; data-site=&quot;0190d1c4-6e7a-7b3e-9f00-5a1c2b3d4e5f&quot;&gt;&lt;/script&gt;<br>&lt;noscript&gt;&lt;img src=&quot;https://analytics.example.com/collect/pixel.gif?site=0190d1c4-6e7a-7b3e-9f00-5a1c2b3d4e5f&quot; referrerpolicy=&quot;no-referrer-when-downgrade&quot; alt=&quot;&quot; width=&quot;1&quot; height=&quot;1&quot; style=&quot;position:absolute&quot;&gt;&lt;/noscript&gt;</td></tr>
+</table>
+            
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 26px;">
+<tr><td>
+<!--[if mso]>
+<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://analytics.example.com/app" style="height:46px;v-text-anchor:middle;width:227px;" arcsize="22%" stroke="f" fillcolor="#7456e0">
+<w:anchorlock/>
+<center style="color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;">Open your dashboard</center>
+</v:roundrect>
+<![endif]-->
+<!--[if !mso]><!-->
+<a href="https://analytics.example.com/app" class="dw-button" style="display:inline-block;padding:14px 28px;border-radius:10px;background:#7456e0;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:18px;font-weight:600;text-decoration:none;">Open your dashboard</a>
+<!--<![endif]-->
+</td></tr>
+</table>
+            <p class="dw-subtle" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:21px;color:#6b6880;word-break:break-word;overflow-wrap:anywhere;">Or copy this into your browser:<br><a href="https://analytics.example.com/app" class="dw-link" style="color:#5b3bc4;text-decoration:underline;">https://analytics.example.com/app</a></p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:26px 0 0;">
+<tr><td class="dw-rule" style="border-top:1px solid #e3dff1;padding:22px 0 0;"><p class="dw-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#514f61;">On WordPress, our plugin adds them for you.</p></td></tr>
+</table>
+          </td></tr>
+        </table>
+      </td></tr>
+      <tr><td style="padding:20px 8px 0;">
+        <p class="dw-subtle" style="margin:0 0 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:19px;color:#6b6880;">Dewiride Analytics · analytics.example.com</p>
+        <p class="dw-subtle" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:19px;color:#6b6880;">Sent to reader@example.com about the account it is used for.</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>
+

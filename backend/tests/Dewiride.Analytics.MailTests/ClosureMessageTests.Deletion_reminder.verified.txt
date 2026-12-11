@@ -54,6 +54,7 @@ a { color:#5b3bc4; }
   .dw-heading { color:#f3f2f9 !important; }
   .dw-text { color:#f3f2f9 !important; }
   .dw-figure { color:#f3f2f9 !important; }
+  .dw-code { color:#f3f2f9 !important; }
   .dw-muted { color:#b0adc4 !important; }
   .dw-subtle { color:#9a97b0 !important; }
   .dw-rule { border-color:#332f52 !important; }
@@ -67,6 +68,7 @@ a { color:#5b3bc4; }
 [data-ogsc] .dw-heading,.dw-heading[data-ogsc],[data-ogsb] .dw-heading,.dw-heading[data-ogsb] { color:#f3f2f9 !important; }
 [data-ogsc] .dw-text,.dw-text[data-ogsc],[data-ogsb] .dw-text,.dw-text[data-ogsb] { color:#f3f2f9 !important; }
 [data-ogsc] .dw-figure,.dw-figure[data-ogsc],[data-ogsb] .dw-figure,.dw-figure[data-ogsb] { color:#f3f2f9 !important; }
+[data-ogsc] .dw-code,.dw-code[data-ogsc],[data-ogsb] .dw-code,.dw-code[data-ogsb] { color:#f3f2f9 !important; }
 [data-ogsc] .dw-muted,.dw-muted[data-ogsc],[data-ogsb] .dw-muted,.dw-muted[data-ogsb] { color:#b0adc4 !important; }
 [data-ogsc] .dw-subtle,.dw-subtle[data-ogsc],[data-ogsb] .dw-subtle,.dw-subtle[data-ogsb] { color:#9a97b0 !important; }
 [data-ogsc] .dw-rule,.dw-rule[data-ogsc],[data-ogsb] .dw-rule,.dw-rule[data-ogsb] { border-color:#332f52 !important; }
@@ -95,6 +97,7 @@ a { color:#5b3bc4; }
             <h1 class="dw-heading" style="margin:0 0 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:25px;line-height:33px;font-weight:600;letter-spacing:-0.02em;color:#17161f;">Acme &amp; Sons will be deleted on 21 October</h1>
             <p class="dw-text" style="margin:0 0 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:25px;color:#17161f;">Hi Priya,</p>
             <p class="dw-text" style="margin:0 0 18px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:25px;color:#17161f;">Acme &amp; Sons was closed and will be deleted on 21 October, along with everything it measured and everyone in it. If that was a mistake, sign in and bring it back before then.</p>
+            
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dw-panel" style="margin:4px 0 28px;background:#f7f5fd;border:1px solid #e3dff1;border-radius:12px;">
 <tr><td class="dw-panel-pad" style="padding:6px 20px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>

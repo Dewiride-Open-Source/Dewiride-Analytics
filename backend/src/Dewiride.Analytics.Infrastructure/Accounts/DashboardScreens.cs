@@ -26,6 +26,12 @@ namespace Dewiride.Analytics.Infrastructure.Accounts;
 /// </remarks>
 public static class DashboardScreens
 {
+    /// <summary>
+    /// Where a website's figures are shown, and where its tracking code is found while nothing has
+    /// arrived from it yet.
+    /// </summary>
+    public const string Overview = "app";
+
     /// <summary>Where somebody signs in.</summary>
     public const string SignIn = "app/sign-in";
 
@@ -52,5 +58,5 @@ public static class DashboardScreens
     /// of this is a screen the test cannot check, which is the failure it exists to prevent.
     /// </remarks>
     public static readonly IReadOnlyList<string> All =
-        [SignIn, SignUp, ForgotPassword, ResetPassword, Join, Plan];
+        [Overview, SignIn, SignUp, ForgotPassword, ResetPassword, Join, Plan];
 }

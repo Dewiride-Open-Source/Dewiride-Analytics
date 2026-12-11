@@ -236,7 +236,10 @@ async function rows(): Promise<HTMLElement[]> {
   return within(await screen.findByRole('list')).getAllByRole('listitem');
 }
 
-/** The bar drawn behind a row, as a share of the whole width of the row. */
+/**
+ * The bar drawn behind a row, as a share of the whole width of the row — to the six significant
+ * figures a style keeps of a percentage, as a browser does, so it is compared to three decimals.
+ */
 function barOf(row: HTMLElement): number {
   const bar = row.querySelector<HTMLElement>(':scope > span[aria-hidden]');
 
@@ -361,7 +364,7 @@ describe('the list of every post', () => {
     const [first] = await rows();
 
     expect(first).toHaveTextContent('Post number 17');
-    expect(barOf(first as HTMLElement)).toBeCloseTo((100 * 170) / 420, 5);
+    expect(barOf(first as HTMLElement)).toBeCloseTo((100 * 170) / 420, 3);
   });
 
   it('asks for the newest first once somebody chooses it, and starts again from the first page', async () => {

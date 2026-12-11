@@ -195,7 +195,10 @@ async function rows(): Promise<HTMLElement[]> {
   return within(await screen.findByRole('list')).getAllByRole('listitem');
 }
 
-/** The bar drawn behind a row, as a share of the whole width of the row. */
+/**
+ * The bar drawn behind a row, as a share of the whole width of the row — to the six significant
+ * figures a style keeps of a percentage, as a browser does, so it is compared to three decimals.
+ */
 function barOf(row: HTMLElement): number {
   const bar = row.querySelector<HTMLElement>(':scope > span[aria-hidden]');
 
@@ -320,7 +323,7 @@ describe('the list of every page', () => {
     const [first] = await rows();
 
     expect(first).toHaveTextContent('/docs/page-26/');
-    expect(barOf(first as HTMLElement)).toBeCloseTo((100 * 500) / 750, 5);
+    expect(barOf(first as HTMLElement)).toBeCloseTo((100 * 500) / 750, 3);
   });
 
   /** A page has no day it was published on, so it is only ever listed the most viewed first. */

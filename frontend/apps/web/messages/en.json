@@ -414,12 +414,15 @@
       "grouping": {
         "label": "Show sources as",
         "kind": "Overall",
-        "site": "Sites",
-        "page": "Pages"
+        "site": "Sites"
       },
       "nav": {
         "label": "More sources"
       },
+      "addresses": "{count, plural, one {# address} other {# addresses}}",
+      "addressesOf": "Addresses {site} sent visitors from",
+      "addressesNav": "More addresses from {site}",
+      "noAddresses": "No addresses to list for this period.",
       "empty": {
         "title": "Nothing has sent visitors yet",
         "body": "When somebody follows a link to your site, where they came from appears here."

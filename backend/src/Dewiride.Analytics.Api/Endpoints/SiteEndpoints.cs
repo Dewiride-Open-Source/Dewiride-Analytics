@@ -182,7 +182,7 @@ internal static class SiteEndpoints
         {
             ["kind"] = SourceGrouping.Kind,
             ["site"] = SourceGrouping.Site,
-            ["page"] = SourceGrouping.Page,
+            ["address"] = SourceGrouping.Address,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     private static readonly FrozenDictionary<SourceGrouping, string> SourceGroupingNames =
@@ -589,7 +589,12 @@ internal static class SiteEndpoints
     {
         if (!SourceGroupings.TryGetValue(parameters.Grouping ?? DefaultSourceGrouping, out var grouping))
         {
-            return Unusable("Group the sources by kind, by site or by page.");
+            return Unusable("Group the sources by kind, by site or by address.");
+        }
+
+        if (RefusalOfWithin(grouping, parameters.Within) is { } withinRefusal)
+        {
+            return Unusable(withinRefusal);
         }
 
         if (!TryReadSlice(
@@ -624,7 +629,13 @@ internal static class SiteEndpoints
         var sources = await telemetry
             .GetSiteSourcesAsync(
                 scope,
-                new SiteSourcesQuery(slice.Range, grouping, site.Domain, slice.Limit, slice.Offset)
+                new SiteSourcesQuery(
+                    slice.Range,
+                    grouping,
+                    site.Domain,
+                    slice.Limit,
+                    slice.Offset,
+                    parameters.Within)
                 {
                     Population = population,
                 },
@@ -644,8 +655,38 @@ internal static class SiteEndpoints
                         source.Source,
                         source.Site,
                         source.Visitors,
-                        source.PageViews)),
+                        source.PageViews,
+                        source.Addresses,
+                        source.OnlyAddress)),
                 ]));
+    }
+
+    /// <summary>
+    /// Says why the source a list is narrowed to cannot be used with its grouping.
+    /// </summary>
+    /// <remarks>
+    /// A list of addresses is one row of a list of sites opened, so it needs that row's name and
+    /// nothing else takes one. The name is held to the longest a site's can be, so a request cannot
+    /// make the engine bind an arbitrary amount of text to compare against.
+    /// </remarks>
+    /// <param name="grouping">What each row stands for.</param>
+    /// <param name="within">The source the caller asked to narrow to, if any.</param>
+    /// <returns>The refusal, or <see langword="null"/> where the two go together.</returns>
+    private static string? RefusalOfWithin(SourceGrouping grouping, string? within)
+    {
+        if (grouping != SourceGrouping.Address)
+        {
+            return within is null ? null : "Only a list of addresses is narrowed to one source.";
+        }
+
+        if (string.IsNullOrWhiteSpace(within))
+        {
+            return "Name the source whose addresses are listed.";
+        }
+
+        return within.Length > SiteSourcesQuery.LongestSourceName
+            ? $"A source's name is at most {SiteSourcesQuery.LongestSourceName} characters long."
+            : null;
     }
 
     /// <summary>
@@ -2246,7 +2287,13 @@ internal readonly record struct LocationsParameters(
 /// What the sources endpoint reads from the path and the query string.
 /// </summary>
 /// <param name="SiteId">The site to count over.</param>
-/// <param name="Grouping">What each row should stand for: <c>site</c> or <c>page</c>.</param>
+/// <param name="Grouping">
+/// What each row should stand for: <c>kind</c>, <c>site</c> or <c>address</c>.
+/// </param>
+/// <param name="Within">
+/// The source whose addresses are listed, as a list of sites names it. Required by
+/// <c>address</c> and refused by the other groupings.
+/// </param>
 /// <param name="From">Inclusive start of the window.</param>
 /// <param name="To">Exclusive end of the window.</param>
 /// <param name="Limit">How many sources to return.</param>
@@ -2258,6 +2305,7 @@ internal readonly record struct LocationsParameters(
 internal readonly record struct SourcesParameters(
     Guid SiteId,
     [FromQuery] string? Grouping,
+    [FromQuery] string? Within,
     [FromQuery] DateTimeOffset? From,
     [FromQuery] DateTimeOffset? To,
     [FromQuery] int? Limit,

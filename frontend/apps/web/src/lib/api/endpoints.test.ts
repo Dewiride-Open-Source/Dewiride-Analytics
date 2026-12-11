@@ -23,6 +23,7 @@ import {
   readSeries,
   readSitemapStatus,
   readSoftware,
+  readSourceAddresses,
   readSources,
   readTraffic,
   readTrafficSeries,
@@ -110,6 +111,10 @@ const ACTIVITY: readonly (readonly [string, (population: Population) => Promise<
   ['the pages', (population) => readPages(SITE, PERIOD, population, 10, 0)],
   ['the places', (population) => readLocations(SITE, PERIOD, population, 'country', 10, 0)],
   ['the sources', (population) => readSources(SITE, PERIOD, population, 'site', 10, 0)],
+  [
+    'one site’s addresses',
+    (population) => readSourceAddresses(SITE, PERIOD, population, 'Google', 10, 0),
+  ],
   ['the devices', (population) => readDevices(SITE, PERIOD, population)],
   ['the software', (population) => readSoftware(SITE, PERIOD, population, 'browser', 10, 0)],
   ['the presses', (population) => readActions(SITE, PERIOD, population, 'control', 10, 0)],
@@ -461,6 +466,35 @@ describe('asking the engine about all time', () => {
     engineAnswering(200, { ...NEVER_MEASURED, missing: ['2026-13'] });
 
     await expect(readAllTime(SITE, 'everybody')).rejects.toThrow();
+  });
+});
+
+describe('asking the engine where one site sent visitors from', () => {
+  /**
+   * The site is named as the list of sites named it, which is whatever the visitor's browser
+   * reported, so a name carrying the characters an address is built from has to arrive whole.
+   */
+  it('names the site whole, however it is written', async () => {
+    const engine = quietEngine();
+    const site = 'evil.test/?grouping=kind&within=x#y';
+
+    await readSourceAddresses(SITE, PERIOD, 'everybody', site, 10, 20);
+
+    const asked = askedIn(engine.first().path);
+
+    expect(addressOf(engine.first().path)).toBe(`/api/sites/${SITE}/sources`);
+    expect(asked.getAll('grouping')).toEqual(['address']);
+    expect(asked.getAll('within')).toEqual([site]);
+    expect(asked.get('limit')).toBe('10');
+    expect(asked.get('offset')).toBe('20');
+  });
+
+  it('never narrows a whole list of sources to one site', async () => {
+    const engine = quietEngine();
+
+    await readSources(SITE, PERIOD, 'everybody', 'site', 10, 0);
+
+    expect(askedIn(engine.first().path).has('within')).toBe(false);
   });
 });
 

@@ -395,23 +395,34 @@ public sealed record SiteSourcesQuery : AnalyticsQuery
     /// <summary>Most sources any one question may ask for.</summary>
     public const int MostSources = 100;
 
+    /// <summary>Most characters a source's name may hold: a hostname's, the longest it can be.</summary>
+    public const int LongestSourceName = 253;
+
     /// <summary>Asks for a slice of the sources in a window.</summary>
     /// <param name="range">The window to count over.</param>
-    /// <param name="grouping">Whether to group by the sending site or by the sending page.</param>
+    /// <param name="grouping">What each row stands for: a kind of source, a site, or an address.</param>
     /// <param name="siteDomain">
     /// The measured site's own address. Traffic from it and from anything below it is a reader
     /// moving between pages rather than a source, and takes no part.
     /// </param>
     /// <param name="limit">How many sources to return, at most <see cref="MostSources"/>.</param>
     /// <param name="offset">How many of the busiest sources to pass over first.</param>
-    /// <exception cref="ArgumentException">The site's own address is missing.</exception>
+    /// <param name="within">
+    /// The source whose addresses are listed, as a list of sites names it. Required by
+    /// <see cref="SourceGrouping.Address"/> and refused by every other grouping.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The site's own address is missing, or <paramref name="within"/> is missing where it is
+    /// required, longer than a source's name can be, or given where it means nothing.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is outside its bounds, or the offset is negative.</exception>
     public SiteSourcesQuery(
         TimeRange range,
         SourceGrouping grouping,
         string siteDomain,
         int limit,
-        int offset = 0)
+        int offset = 0,
+        string? within = null)
         : base(range)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(siteDomain);
@@ -419,14 +430,42 @@ public sealed record SiteSourcesQuery : AnalyticsQuery
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MostSources);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
 
+        if (grouping == SourceGrouping.Address)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(within);
+
+            if (within.Length > LongestSourceName)
+            {
+                throw new ArgumentException(
+                    $"A source's name is at most {LongestSourceName} characters long.",
+                    nameof(within));
+            }
+        }
+        else if (within is not null)
+        {
+            throw new ArgumentException("Only a list of addresses is narrowed to one source.", nameof(within));
+        }
+
         Grouping = grouping;
         SiteDomain = siteDomain;
         Limit = limit;
         Offset = offset;
+        Within = within;
     }
 
     /// <summary>What each row stands for.</summary>
     public SourceGrouping Grouping { get; }
+
+    /// <summary>
+    /// The source whose addresses are listed, on a list of addresses; otherwise nothing.
+    /// </summary>
+    /// <remarks>
+    /// Matched against the name a list of sites gives a source, which is either a catalogued name
+    /// or the sending site's own address, so a reader opens a row and is shown what that row was
+    /// made of. Bound as a value and never written into a statement: it reaches the engine from a
+    /// request, and the name it matches was written by whoever visited the site.
+    /// </remarks>
+    public string? Within { get; }
 
     /// <summary>The measured site's own address, whose traffic is not a source.</summary>
     public string SiteDomain { get; }
@@ -448,14 +487,16 @@ public enum SourceGrouping
     Site = 1,
 
     /// <summary>
-    /// One row per sending page.
+    /// One row per address a single source sent visitors from.
     /// </summary>
     /// <remarks>
-    /// The address of the page a link was on, without whatever followed a question mark in it.
-    /// What is wanted is which article sent the readers; the rest of that address is somebody
-    /// else's site carrying somebody else's state, and it is not needed to answer the question.
+    /// What a row on the list of sites is made of: the address the visitor's browser named, without
+    /// a leading <c>www.</c>, with the path of the page the link was on after it and without
+    /// whatever followed a question mark — that part is somebody else's site carrying somebody
+    /// else's state. Most browsers name the site and not the page, so most rows are an address
+    /// alone. Narrowed to one source by <see cref="SiteSourcesQuery.Within"/>.
     /// </remarks>
-    Page = 2,
+    Address = 2,
 
     /// <summary>
     /// One row per kind of source.

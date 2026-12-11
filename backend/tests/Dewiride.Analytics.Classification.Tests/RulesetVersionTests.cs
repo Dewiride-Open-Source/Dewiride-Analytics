@@ -124,8 +124,8 @@ public sealed class RulesetVersionTests
     /// it obliges whoever changed the rules to say so here as well.
     /// </remarks>
     [Fact]
-    public void The_Compiled_Ruleset_Is_The_One_In_Which_Where_A_Visit_Ran_And_What_It_Said_Can_Outweigh_How_It_Read()
+    public void The_Compiled_Ruleset_Is_The_One_In_Which_Only_Google_s_Own_Search_Pages_Are_Google_Search()
     {
-        RulesetVersion.Current.Should().Be(new RulesetVersion(13, 0));
+        RulesetVersion.Current.Should().Be(new RulesetVersion(13, 1));
     }
 }

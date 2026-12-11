@@ -1,0 +1,260 @@
+﻿--- statement ---
+WITH
+    arrived AS
+    (
+        SELECT
+            event_id,
+            kind,
+            surface,
+            path,
+            visitor_key,
+            correlation_id,
+            server_ts,
+            referrer AS source_address,
+            if(
+                referrer_domain != ''
+                AND referrer_domain != {site_domain:String}
+                AND NOT endsWith(referrer_domain, concat('.', {site_domain:String})),
+                if(
+                    startsWith(referrer_domain, 'www.'),
+                    substring(referrer_domain, 5),
+                    referrer_domain),
+                '') AS sending_host
+        FROM events
+        WHERE site_id = {site_id:UUID}
+          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+    ),
+    named AS
+    (
+        SELECT
+            *,
+            splitByChar('.', sending_host) AS labels,
+            multiIf(
+                length(labels) < 2, 1,
+                length(labels) > 2
+                    AND has({second_levels:Array(String)}, arrayElement(labels, -2)),
+                    length(labels) - 2,
+                length(labels) - 1) AS name_at,
+            arrayElement(labels, name_at) AS sending_name,
+            multiIf(
+                has({source_keys:Array(String)}, sending_host), sending_host,
+                name_at > 1 AND has({bare_address_keys:Array(String)}, sending_name), sending_host,
+                sending_name) AS catalogue_key
+        FROM arrived
+    ),
+    windowed AS
+    (
+        SELECT
+            event_id,
+            kind,
+            surface,
+            path,
+            visitor_key,
+            correlation_id,
+            server_ts,
+            source_address,
+            sending_host,
+            transform(
+                catalogue_key,
+                {source_keys:Array(String)},
+                {source_names:Array(String)},
+                sending_host) AS source_site,
+            if(
+                sending_host = '',
+                '',
+                transform(
+                    catalogue_key,
+                    {source_keys:Array(String)},
+                    {source_channels:Array(String)},
+                    'link')) AS source_channel
+        FROM named
+    ),
+    stamped AS
+    (
+        SELECT
+            correlation_id,
+            visitor_key,
+            surface IN ('BrowserTracker', 'NoScriptPixel') AS from_browser,
+            toUnixTimestamp64Milli(server_ts) AS at_ms
+        FROM windowed
+        WHERE correlation_id != ''
+          AND visitor_key != ''
+    ),
+    bundled AS
+    (
+        SELECT
+            correlation_id AS name,
+            groupArray((visitor_key, at_ms, from_browser)) AS reports
+        FROM stamped
+        GROUP BY correlation_id
+        HAVING countIf(NOT from_browser) > 0
+    ),
+    echoed AS
+    (
+        SELECT
+            name,
+            delivered.1 AS reported_key,
+            delivered.2 AS delivery_ms,
+            arrayFilter(report -> abs(report.2 - delivery_ms) <= 120000, reports) AS around,
+            arrayDistinct(arrayMap(report -> report.1, arrayFilter(report -> NOT report.3, around))) AS reporters,
+            arrayDistinct(arrayMap(report -> report.1, arrayFilter(report -> report.3, around))) AS answerers,
+            if(length(reporters) = 1 AND length(answerers) = 1, answerers[1], '') AS answered_by
+        FROM bundled
+        ARRAY JOIN arrayDistinct(arrayMap(report -> (report.1, report.2), arrayFilter(report -> NOT report.3, reports))) AS delivered
+    ),
+    timeline AS
+    (
+        SELECT
+            visitor_key AS reporter,
+            toUnixTimestamp64Milli(server_ts) AS at_ms,
+            '' AS identifier,
+            toUInt8(0) AS is_name,
+            '' AS answerer
+        FROM windowed
+        WHERE surface NOT IN ('BrowserTracker', 'NoScriptPixel')
+          AND correlation_id = ''
+          AND (visitor_key) IN
+          (
+              SELECT visitor_key
+              FROM stamped
+              WHERE NOT from_browser
+          )
+        GROUP BY reporter, at_ms
+        UNION ALL
+        SELECT
+            reported_key AS reporter,
+            delivery_ms AS at_ms,
+            name AS identifier,
+            toUInt8(1) AS is_name,
+            answered_by AS answerer
+        FROM echoed
+    ),
+    tallied AS
+    (
+        SELECT
+            *,
+            -at_ms AS backwards_ms,
+            if(answerer = '', 0, row_number() OVER (
+                PARTITION BY reporter, answerer
+                ORDER BY at_ms, identifier)) AS answer_number
+        FROM timeline
+    ),
+    weighed AS
+    (
+        SELECT
+            reporter,
+            at_ms,
+            identifier,
+            sum(is_name) OVER ahead - sum(is_name) OVER behind AS names_near,
+            countIf(answerer != '') OVER ahead - countIf(answerer != '') OVER behind AS answered_near,
+            argMaxIf((answerer, answer_number), (at_ms, identifier), answerer != '') OVER ahead AS last_answer,
+            argMinIf((answerer, answer_number), (at_ms, identifier), answerer != '') OVER since AS first_answer,
+            if(answered_near > 0
+                   AND first_answer.1 = last_answer.1
+                   AND last_answer.2 - first_answer.2 + 1 = answered_near
+                   AND 2 * answered_near >= names_near
+                   AND last_answer.1 != reporter,
+               last_answer.1,
+               '') AS browser_key
+        FROM tallied
+        WINDOW
+            ahead AS (PARTITION BY reporter ORDER BY at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1680000 FOLLOWING),
+            behind AS (PARTITION BY reporter ORDER BY at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1680001 PRECEDING),
+            since AS (PARTITION BY reporter ORDER BY backwards_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1680000 FOLLOWING)
+    ),
+    linked AS
+    (
+        SELECT
+            reporter AS reported_key,
+            at_ms AS changed_ms,
+            browser_key
+        FROM
+        (
+            SELECT
+                reporter,
+                at_ms,
+                browser_key,
+                lagInFrame(browser_key, 1, '') OVER (
+                    PARTITION BY reporter
+                    ORDER BY at_ms, identifier
+                    ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS before
+            FROM weighed
+        )
+        WHERE browser_key != before
+    ),
+    identified AS
+    (
+        SELECT
+            windowed.* EXCEPT (visitor_key),
+            if(linked.browser_key != '' AND surface NOT IN ('BrowserTracker', 'NoScriptPixel'), linked.browser_key, windowed.visitor_key) AS visitor_key
+        FROM windowed
+        ASOF LEFT JOIN linked ON windowed.visitor_key = linked.reported_key
+            AND toUnixTimestamp64Milli(windowed.server_ts) >= linked.changed_ms
+    ),
+    sourced AS
+    (
+        SELECT
+            visitor_key,
+            argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled,
+            tupleElement(settled, 1) AS source,
+            tupleElement(settled, 2) AS site,
+            tupleElement(settled, 3) AS address,
+            toInt64(sum(page_views)) AS page_views
+        FROM
+        (
+            SELECT
+                visitor_key,
+                path,
+                argMinIf((if(path(source_address) IN ('', '/'), sending_host, concat(sending_host, path(source_address))), source_site, if(path(source_address) IN ('', '/'), sending_host, concat(sending_host, path(source_address)))), (server_ts, event_id), sending_host != '') AS sent,
+                minIf((server_ts, event_id), sending_host != '') AS sent_at,
+                greatest(
+                    countIf(kind = 'PageView' AND surface IN ('BrowserTracker', 'NoScriptPixel')),
+                    countIf(kind = 'PageView' AND surface NOT IN ('BrowserTracker', 'NoScriptPixel'))) AS delivered,
+                if(visitor_key = '', countIf(kind = 'PageView'), delivered) AS page_views
+            FROM identified
+            WHERE visitor_key != ''
+            GROUP BY visitor_key, path
+        )
+        GROUP BY visitor_key
+        HAVING page_views > 0
+    )
+SELECT
+    source,
+    site,
+    visitors,
+    page_views,
+    addresses,
+    only_address,
+    toInt64(sum(visitors) OVER ()) AS total_visitors,
+    toInt64(count() OVER ()) AS total_sources,
+    toInt64(max(visitors) OVER ()) AS most_visitors
+FROM
+(
+    SELECT
+        source,
+        site,
+        toInt64(count()) AS visitors,
+        toInt64(sum(page_views)) AS page_views,
+        toInt64(uniqExactIf(address, address != '')) AS addresses,
+        if(addresses = 1, anyIf(address, address != ''), '') AS only_address
+    FROM sourced
+    WHERE site = {within:String}
+    GROUP BY source, site
+)
+ORDER BY visitors DESC, source, site
+LIMIT {limit:UInt32} OFFSET {offset:UInt32}
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001
+from_ms = 1777593600000
+to_ms = 1778198400000
+site_domain = 'example.com'
+second_levels = ['ac', 'co', 'com', 'edu', 'go', 'gob', 'gouv', 'gov', 'govt', 'ne', 'net', 'or', 'org']
+source_keys = ['mail.google.com', 'news.google.com', 'translate.google.com', 'classroom.google.com', 'gemini.google.com', 'chat.openai.com', 'copilot.microsoft.com', 'com.google.android.gm', 'com.google.android.googlequicksearchbox', 'google', 'bing', 'yahoo', 'duckduckgo', 'ecosia', 'qwant', 'startpage', 'brave', 'kagi', 'mojeek', 'marginalia', 'searx', 'yandex', 'baidu', 'naver', 'daum', 'seznam', 'sogou', 'ask', 'aol', 'lycos', 'chatgpt', 'openai', 'perplexity', 'claude', 'copilot', 'phind', 'poe', 'facebook', 'instagram', 'threads', 'twitter', 'x', 't', 'linkedin', 'lnkd', 'reddit', 'youtube', 'youtu', 'pinterest', 'tiktok', 'bsky', 'mastodon', 'tumblr', 'vk', 'weibo', 'quora']
+source_names = ['Gmail', 'Google News', 'Google Translate', 'Google Classroom', 'Gemini', 'ChatGPT', 'Copilot', 'Gmail', 'Google', 'Google', 'Bing', 'Yahoo', 'DuckDuckGo', 'Ecosia', 'Qwant', 'Startpage', 'Brave Search', 'Kagi', 'Mojeek', 'Marginalia', 'SearXNG', 'Yandex', 'Baidu', 'Naver', 'Daum', 'Seznam', 'Sogou', 'Ask', 'AOL', 'Lycos', 'ChatGPT', 'ChatGPT', 'Perplexity', 'Claude', 'Copilot', 'Phind', 'Poe', 'Facebook', 'Instagram', 'Threads', 'X', 'X', 'X', 'LinkedIn', 'LinkedIn', 'Reddit', 'YouTube', 'YouTube', 'Pinterest', 'TikTok', 'Bluesky', 'Mastodon', 'Tumblr', 'VK', 'Weibo', 'Quora']
+source_channels = ['link', 'link', 'link', 'link', 'assistant', 'assistant', 'assistant', 'link', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'search', 'assistant', 'assistant', 'assistant', 'assistant', 'assistant', 'assistant', 'assistant', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social', 'social']
+bare_address_keys = ['google']
+within = 'Google'
+limit = 10
+offset = 0

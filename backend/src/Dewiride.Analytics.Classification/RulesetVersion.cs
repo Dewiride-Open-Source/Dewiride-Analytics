@@ -19,6 +19,21 @@ public readonly record struct RulesetVersion(int Major, int Minor) : IComparable
     /// <summary>The ruleset currently compiled into this build.</summary>
     /// <remarks>
     /// <para>
+    /// Thirteen point one, because Google's name stood for every address Google answers on, and a
+    /// class following its teacher's link from Google Classroom arrived as visitors from a search
+    /// engine. Only Google's search pages — <c>google.</c> or <c>www.google.</c> in front of a
+    /// country's suffix — are a search now. Google Classroom is a link, and so is every other Google
+    /// address the catalogue does not name, which stands for itself. Google's Android application,
+    /// which a browser opened from it names by its package, is the search engine it is.
+    /// </para>
+    /// <para>
+    /// What changes is the kind of site a visit is said to have been sent by, which the engine
+    /// carries only in the reason it gives. Whether another site sent the visit at all is unchanged,
+    /// and that is all any rule weighs, so no category, band, weight or threshold moves and this is a
+    /// minor version. History is judged again all the same, so the reasons on record name the kind
+    /// the screens do.
+    /// </para>
+    /// <para>
     /// Thirteen, because machines of three kinds were being called people, and a page nobody looked
     /// at was being called seen. Each was measured on real traffic.
     /// </para>
@@ -210,7 +225,7 @@ public readonly record struct RulesetVersion(int Major, int Minor) : IComparable
     /// something that will never be reconstructed again.
     /// </para>
     /// </remarks>
-    public static RulesetVersion Current => new(13, 0);
+    public static RulesetVersion Current => new(13, 1);
 
     /// <summary>Compares two ruleset versions by major then minor component.</summary>
     /// <param name="other">The version to compare against.</param>

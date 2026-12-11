@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dewiride.Analytics.Api.Contracts;
+using Dewiride.Analytics.Application.Analytics;
 using Dewiride.Analytics.Application.Sessions;
 using Dewiride.Analytics.Application.Sites;
 using Dewiride.Analytics.Domain.Sites;
@@ -311,8 +312,8 @@ public sealed class SiteReadTests(AnalyticsStackFixture stack)
     [InlineData("")]
     [InlineData("?grouping=kind")]
     [InlineData("?grouping=site")]
-    [InlineData("?grouping=page")]
-    [InlineData("?grouping=PAGE")]
+    [InlineData("?grouping=address&within=Google")]
+    [InlineData("?grouping=ADDRESS&within=news.ycombinator.com")]
     public async Task A_Member_Can_Read_Where_The_Visitors_Came_From(string query)
     {
         var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -341,7 +342,7 @@ public sealed class SiteReadTests(AnalyticsStackFixture stack)
     [Theory]
     [InlineData("Kind", "kind")]
     [InlineData("Site", "site")]
-    [InlineData("PAGE", "page")]
+    [InlineData("ADDRESS&within=Google", "address")]
     public async Task A_Source_List_Names_What_It_Grouped_By(string asked, string expected)
     {
         var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -359,7 +360,13 @@ public sealed class SiteReadTests(AnalyticsStackFixture stack)
 
     [Theory]
     [InlineData("grouping=channel")]
+    [InlineData("grouping=page")]
     [InlineData("grouping=referrer_domain%3B+DROP+TABLE+events")]
+    [InlineData("grouping=address")]
+    [InlineData("grouping=address&within=")]
+    [InlineData("grouping=address&within=+++")]
+    [InlineData("grouping=site&within=Google")]
+    [InlineData("within=Google")]
     [InlineData("limit=0")]
     [InlineData("limit=101")]
     [InlineData("limit=-1")]
@@ -372,6 +379,25 @@ public sealed class SiteReadTests(AnalyticsStackFixture stack)
         using (browser)
         {
             var response = await browser.GetAsync($"/api/sites/{site.Id}/sources?{query}");
+
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+    }
+
+    /// <summary>
+    /// The source a list of addresses is narrowed to is held to the longest a site's name can be,
+    /// so a request cannot make the engine bind an arbitrary amount of text to compare against.
+    /// </summary>
+    [Fact]
+    public async Task A_Source_Name_Longer_Than_Any_Site_Name_Is_Refused()
+    {
+        var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
+        var browser = await SignedInAsync(site.Id, SiteRole.Viewer);
+        var within = new string('a', SiteSourcesQuery.LongestSourceName + 1);
+
+        using (browser)
+        {
+            var response = await browser.GetAsync($"/api/sites/{site.Id}/sources?grouping=address&within={within}");
 
             response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }

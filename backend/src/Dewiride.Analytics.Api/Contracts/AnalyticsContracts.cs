@@ -170,8 +170,11 @@ public sealed record LocationRow(string Place, string CountryCode, long Visitors
 /// </summary>
 /// <param name="From">Inclusive start of the window.</param>
 /// <param name="To">Exclusive end of the window.</param>
-/// <param name="Grouping">What each row stands for: <c>site</c> or <c>page</c>.</param>
-/// <param name="Visitors">Visitors across every source in the window, not only this slice.</param>
+/// <param name="Grouping">What each row stands for: <c>kind</c>, <c>site</c> or <c>address</c>.</param>
+/// <param name="Visitors">
+/// Visitors across every source in the window, not only this slice — across the one source's
+/// addresses, on a list narrowed to it.
+/// </param>
 /// <param name="TotalSources">How many sources the window holds, so a slice can say what it is part of.</param>
 /// <param name="MostVisitors">The busiest source's count, which every bar on the list is drawn against.</param>
 /// <param name="Sources">The slice itself.</param>
@@ -188,18 +191,32 @@ public sealed record SourcesResponse(
 /// One source and how many of a window's visitors it sent.
 /// </summary>
 /// <param name="Source">
-/// The sending site's address, or that address followed by the path of the sending page. Empty
-/// when the arrival named nowhere at all — which is reported rather than dropped, because on most
-/// websites it is the largest share of the audience.
+/// What the row stands for: a kind of source, the name of the site that sent the visitors, or one
+/// address that site sent them from, followed by the path of the sending page where the browser
+/// named one. Empty when the arrival named nowhere at all — which is reported rather than dropped,
+/// because on most websites it is the largest share of the audience.
 /// </param>
 /// <param name="Site">
-/// The sending site's address on its own, so a page row can be shown as belonging somewhere
-/// without the screen having to take the address apart. Empty on the row for arrivals that named
-/// nowhere.
+/// The sending site's name on its own: what a list of addresses is narrowed to with
+/// <c>within</c>. Empty on a list of kinds, and on the row for arrivals that named nowhere.
 /// </param>
 /// <param name="Visitors">Distinct visitors, counted on the same daily terms as the headline.</param>
 /// <param name="PageViews">Pages those visitors went on to be delivered.</param>
-public sealed record SourceRow(string Source, string Site, long Visitors, long PageViews);
+/// <param name="Addresses">
+/// How many different addresses those visitors were sent from, and none for arrivals that named
+/// nowhere.
+/// </param>
+/// <param name="OnlyAddress">
+/// That address where there was exactly one, and otherwise empty, so a row whose name is not its
+/// address can say where its visitors came from without being opened.
+/// </param>
+public sealed record SourceRow(
+    string Source,
+    string Site,
+    long Visitors,
+    long PageViews,
+    long Addresses,
+    string OnlyAddress);
 
 /// <summary>
 /// How much of a website's audience was on each kind of device over a window.

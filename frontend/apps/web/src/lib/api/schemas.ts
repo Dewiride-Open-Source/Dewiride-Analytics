@@ -319,8 +319,11 @@ export const locationsSchema = z.object({
   places: z.array(siteLocationSchema),
 });
 
-/** What a row of a source list stands for. */
-export const sourceGroupingSchema = z.enum(['kind', 'site', 'page']);
+/**
+ * What a row of a source list stands for: a way of arriving, a sending site, or one address a
+ * single site sent its visitors from, on a list narrowed to that site.
+ */
+export const sourceGroupingSchema = z.enum(['kind', 'site', 'address']);
 
 /**
  * The kinds of thing that send a visitor.
@@ -336,6 +339,10 @@ export const siteSourceSchema = z.object({
   site: z.string(),
   visitors: z.number().int(),
   pageViews: z.number().int(),
+  /** How many different addresses those visitors were sent from: none where nothing named one. */
+  addresses: z.number().int(),
+  /** That address where there was exactly one, and otherwise empty. */
+  onlyAddress: z.string(),
 });
 
 /**
@@ -1135,6 +1142,8 @@ export type LocationGrouping = z.infer<typeof locationGroupingSchema>;
 export type SiteLocation = z.infer<typeof siteLocationSchema>;
 export type Locations = z.infer<typeof locationsSchema>;
 export type SourceGrouping = z.infer<typeof sourceGroupingSchema>;
+/** The ways a whole source list is read; a list of addresses is only ever one site's. */
+export type SourceListing = Exclude<SourceGrouping, 'address'>;
 export type SourceKind = z.infer<typeof sourceKindSchema>;
 export type SiteSource = z.infer<typeof siteSourceSchema>;
 export type Sources = z.infer<typeof sourcesSchema>;

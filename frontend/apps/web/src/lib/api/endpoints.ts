@@ -67,7 +67,7 @@ import {
   type SiteSettings,
   type Software,
   type SoftwareGrouping,
-  type SourceGrouping,
+  type SourceListing,
   type Sources,
   seriesSchema,
   serverKeysSchema,
@@ -424,12 +424,40 @@ export function readSources(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
-  grouping: SourceGrouping,
+  grouping: SourceListing,
   limit: number,
   offset: number,
 ): Promise<Sources> {
   const asked = new URLSearchParams({
     grouping,
+    limit: String(limit),
+    offset: String(offset),
+  });
+
+  return readResource(
+    `${siteAddress(siteId)}/sources?${asked}&${asking(window, population)}`,
+    sourcesSchema,
+  );
+}
+
+/**
+ * One slice of the addresses a single site sent a period's visitors from, busiest first.
+ *
+ * The site is named as the list of sites names it, and its visitors are counted on the same terms,
+ * so the addresses inside a row add up to the row. The figures describing the whole describe the
+ * one site: its visitors, how many addresses it had, and its busiest address.
+ */
+export function readSourceAddresses(
+  siteId: string,
+  window: AnalyticsWindow,
+  population: Population,
+  site: string,
+  limit: number,
+  offset: number,
+): Promise<Sources> {
+  const asked = new URLSearchParams({
+    grouping: 'address',
+    within: site,
     limit: String(limit),
     offset: String(offset),
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
 import { type NumberFormatOptions, useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode, Ref } from 'react';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,26 @@ interface RankedRowBase {
   readonly part: number;
   /** The leading row in the whole period, which the bar is drawn against. */
   readonly most: number;
+  /**
+   * Where the row holds more than its own line: the row becomes the control that shows and hides
+   * it, and what it holds is passed as its children.
+   */
+  readonly opens?: RankedRowOpening;
+  /**
+   * Whether rows beside it open. One that does not keeps the arrow's room, so every name on the
+   * list starts in one place.
+   */
+  readonly besideOpeners?: boolean;
+  /** What the row opens to, set beneath it and clear of its bar. */
+  readonly children?: ReactNode;
+}
+
+interface RankedRowOpening {
+  /** Whether what the row holds is on screen. */
+  readonly open: boolean;
+  /** The element holding it, which the row says it controls. Present whether open or not. */
+  readonly controls: string;
+  readonly onToggle: () => void;
 }
 
 /**
@@ -60,37 +80,115 @@ type RankedRowProps = RankedRowBase & RankedRowEnding;
  * rather than looking: the figures beside it say the same thing in words and numbers. It is drawn
  * against the leading row in the whole period rather than the leading row on screen, so a row
  * means the same thing wherever in the list it is met.
+ *
+ * A row that opens is a button from edge to edge, so it is as easy to press on a phone as the row
+ * is to see, and says whether it is open to anybody who cannot see the arrow turn.
  */
-export function RankedRow({ name, hint, dir, detail, part, whole, most, figure }: RankedRowProps) {
+export function RankedRow({
+  name,
+  hint,
+  dir,
+  detail,
+  part,
+  whole,
+  most,
+  figure,
+  opens,
+  besideOpeners = false,
+  children,
+}: RankedRowProps) {
   const format = useFormatter();
 
-  return (
-    <li className="relative isolate rounded-md">
-      <span
-        aria-hidden
-        className="absolute inset-y-0 left-0 -z-10 rounded-md bg-accent-soft"
-        style={{ width: width(part, most) }}
-      />
-      <div className="flex flex-col gap-1 px-2.5 py-2 sm:flex-row sm:items-center sm:gap-5">
-        {/*
-          Isolating the name's direction keeps a right-to-left one from rearranging the figures
-          beside it, and a long one that had to be cut short can still be read by resting on it.
-        */}
-        <bdi dir={dir} className="min-w-0 truncate text-sm text-foreground sm:flex-1" title={hint}>
-          {name}
-        </bdi>
-        <span className="flex items-center justify-between gap-3 sm:justify-end">
-          <span className="text-sm text-foreground-muted tabular-nums">{detail}</span>
-          {/*
-            Wide enough for a share and free to grow for anything longer, so a page read to the
-            very bottom does not wrap its own figure onto a second line.
-          */}
-          <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-sm font-medium text-foreground tabular-nums">
-            {whole === undefined ? figure : writeShare(part, whole, format)}
-          </span>
+  // Isolating the name's direction keeps a right-to-left one from rearranging the figures beside
+  // it, and a long one that had to be cut short can still be read by resting on it.
+  const called = (
+    <bdi dir={dir} className="min-w-0 truncate text-sm text-foreground sm:flex-1" title={hint}>
+      {name}
+    </bdi>
+  );
+
+  const marked = opens !== undefined || besideOpeners;
+
+  const line = (
+    <>
+      {marked ? (
+        <span className="flex min-w-0 items-start gap-1.5 sm:flex-1">
+          <OpeningArrow open={opens?.open} />
+          {called}
         </span>
+      ) : (
+        called
+      )}
+      {/* Stacked on a phone, the figures start where the name does rather than under the arrow. */}
+      <span
+        className={cn(
+          'flex items-center justify-between gap-3 sm:justify-end',
+          marked ? 'ps-5.5 sm:ps-0' : null,
+        )}
+      >
+        <span className="text-sm text-foreground-muted tabular-nums">{detail}</span>
+        {/*
+          Wide enough for a share and free to grow for anything longer, so a page read to the
+          very bottom does not wrap its own figure onto a second line.
+        */}
+        <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-sm font-medium text-foreground tabular-nums">
+          {whole === undefined ? figure : writeShare(part, whole, format)}
+        </span>
+      </span>
+    </>
+  );
+
+  return (
+    <li>
+      <div className="relative isolate rounded-md">
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 -z-10 rounded-md bg-accent-soft"
+          style={{ width: width(part, most) }}
+        />
+        {opens === undefined ? (
+          <div className={ROW_LAYOUT}>{line}</div>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={opens.open}
+            aria-controls={opens.controls}
+            onClick={opens.onToggle}
+            className={cn(
+              ROW_LAYOUT,
+              'w-full rounded-md text-start transition-colors hover:bg-surface-muted/60',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong',
+            )}
+          >
+            {line}
+          </button>
+        )}
       </div>
+      {children}
     </li>
+  );
+}
+
+/** How a row's name and figures sit: stacked on a phone, one line from a tablet up. */
+const ROW_LAYOUT = 'flex flex-col gap-1 px-2.5 py-2 sm:flex-row sm:items-center sm:gap-5';
+
+/**
+ * The arrow in front of a row that opens, level with the first line of its name: pointing along
+ * the line while closed and down once open. A row that does not open keeps the room it takes.
+ */
+function OpeningArrow({ open }: { readonly open: boolean | undefined }) {
+  if (open === undefined) {
+    return <span aria-hidden className="size-4 shrink-0" />;
+  }
+
+  return (
+    <ChevronDown
+      aria-hidden
+      className={cn(
+        'mt-0.5 size-4 shrink-0 text-foreground-muted transition-transform motion-reduce:transition-none',
+        open ? null : '-rotate-90 rtl:rotate-90',
+      )}
+    />
   );
 }
 

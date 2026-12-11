@@ -11,6 +11,9 @@
 - **Revised by**: [0057](0057-a-text-box-is-never-read-and-clicks-start-switched-off.md). A
   referrer is kept only up to its path; what followed it, where a search box puts what was searched
   for, is cut on the way in and was removed from what was already stored.
+- **Revised by**: [0084](0084-google-s-own-search-pages-are-google-search.md). Only Google's own
+  search pages are Google search, a visitor belongs to the first site that sent them, and the list
+  is read by kind or by site, a site opening to the addresses it sent its visitors from.
 
 ## Context
 

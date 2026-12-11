@@ -72,6 +72,7 @@ public static class AnalyticsSqlCompiler
     private const string BeforeParameter = "before";
     private const string PostPathsParameter = "post_paths";
     private const string WordsParameter = "words";
+    private const string WithinParameter = "within";
 
     /// <summary>
     /// What keeps a series to one post's paths: a line of its own directly after the selection the
@@ -164,20 +165,42 @@ public static class AnalyticsSqlCompiler
         }.ToFrozenDictionary();
 
     /// <summary>
+    /// The address one visitor's source sent them from.
+    /// </summary>
+    /// <remarks>
+    /// The sending address as the reduction holds it, without a leading <c>www.</c>, with the path
+    /// of the sending page after it and everything from the question mark onwards cut — that part
+    /// is somebody else's site carrying somebody else's state, and which page sent the readers is
+    /// answered without it. Where the browser named the site and no page, which most do, the
+    /// address is the site alone rather than the site with a slash after it. Read only where a
+    /// sending site was named, so a visitor moving between the measured site's own pages never
+    /// contributes one.
+    /// </remarks>
+    private const string SendingAddress =
+        "if(path(source_address) IN ('', '/'), sending_host, concat(sending_host, path(source_address)))";
+
+    /// <summary>
+    /// Keeps, of a window's settled visitors, those one source sent.
+    /// </summary>
+    /// <remarks>
+    /// Placed after the selection it narrows, at the depth the source list nests it. The source is
+    /// bound as a value: it reaches the engine from a request, and the name it is compared with was
+    /// written by whoever visited the site.
+    /// </remarks>
+    private const string WithinOneSource = "\n    WHERE site = {within:String}";
+
+    /// <summary>
     /// Which expression a source list groups on.
     /// </summary>
     /// <remarks>
     /// A fixed table of expressions written in this file, on the same terms as
-    /// <see cref="PlaceColumns"/>. Neither reads anything a caller supplied: a page row is the
-    /// sending site's address with the path of the sending page after it, and everything from the
-    /// question mark onwards is cut — that part is somebody else's site carrying somebody else's
-    /// state, and which article sent the readers is answered without it.
+    /// <see cref="PlaceColumns"/>. None reads anything a caller supplied.
     /// </remarks>
     private static readonly FrozenDictionary<SourceGrouping, string> SourceExpressions =
         new Dictionary<SourceGrouping, string>
         {
             [SourceGrouping.Site] = "source_site",
-            [SourceGrouping.Page] = "concat(source_site, path(source_address))",
+            [SourceGrouping.Address] = SendingAddress,
             [SourceGrouping.Kind] = "source_channel",
         }.ToFrozenDictionary();
 
@@ -193,7 +216,7 @@ public static class AnalyticsSqlCompiler
         new Dictionary<SourceGrouping, string>
         {
             [SourceGrouping.Site] = "source_site",
-            [SourceGrouping.Page] = "source_site",
+            [SourceGrouping.Address] = "source_site",
             [SourceGrouping.Kind] = "''",
         }.ToFrozenDictionary();
 
@@ -2909,6 +2932,19 @@ public static class AnalyticsSqlCompiler
     /// site being measured.
     /// </para>
     /// <para>
+    /// A visitor sent twice is settled on the first site that sent them, which is how every
+    /// statement about a visit names where it came from, and settled whole: the row's name, the
+    /// site and the address are read from that one arrival together. That is what lets a site's
+    /// row and the list of its addresses count the same visitors, however the two are asked for.
+    /// </para>
+    /// <para>
+    /// A list of addresses is a list of sites opened at one row, narrowed by
+    /// <see cref="SiteSourcesQuery.Within"/> after the settling, so it holds exactly the visitors
+    /// that row counted. Every row of every list says how many addresses its visitors were sent
+    /// from, and which one where there was only one: a catalogued name such as Google Classroom
+    /// then says where it came from without being opened.
+    /// </para>
+    /// <para>
     /// What counts as the site being measured is its registered address and anything below it,
     /// which is the rule the collector applies when it decides whose traffic a report is. A site
     /// reachable at two names, or spread across a documentation subdomain and a main one, would
@@ -2930,8 +2966,9 @@ public static class AnalyticsSqlCompiler
     /// <b>One site is one row whatever address it answered on.</b> A leading <c>www.</c> is cut,
     /// and the rest is reduced to the label in front of the public suffix — so <c>google.com</c>,
     /// <c>www.google.co.in</c> and <c>search.yahoo.co.jp</c> become <c>google</c>, <c>google</c>
-    /// and <c>yahoo</c>. Without it the busiest source of a site's traffic is spread over a dozen
-    /// rows and appears on none of them at its real size.
+    /// and <c>yahoo</c>, while an address the catalogue keeps apart, such as
+    /// <c>classroom.google.com</c>, keeps a row of its own. Without it the busiest source of a
+    /// site's traffic is spread over a dozen rows and appears on none of them at its real size.
     /// </para>
     /// <para>
     /// That reduction is also what makes the lookup safe against the referrer being written by
@@ -2940,9 +2977,9 @@ public static class AnalyticsSqlCompiler
     /// dashboard; taking the label in front of the suffix gives <c>attacker</c>.
     /// </para>
     /// <para>
-    /// The catalogue itself is bound as three parallel arrays rather than written into the
-    /// statement, so what a reviewer reads here stays the shape of the question rather than a list
-    /// of a hundred hostnames. It is applied here rather than stored at ingest deliberately: a
+    /// The catalogue itself is bound as arrays rather than written into the statement, so what a
+    /// reviewer reads here stays the shape of the question rather than a list of a hundred
+    /// hostnames. It is applied here rather than stored at ingest deliberately: a
     /// correction to it re-answers every period a site has ever recorded, where a stored column
     /// would leave the same visit classified two ways depending on when it happened to arrive.
     /// </para>
@@ -2955,25 +2992,28 @@ public static class AnalyticsSqlCompiler
         var source = SourceExpressions[query.Grouping];
         var sendingSite = SourceSiteExpressions[query.Grouping];
         var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var narrowing = query.Within is null ? string.Empty : WithinOneSource;
 
         var sql = $$"""
             WITH
-                {{SendingSites.Of(SendingSites.ThePeriod, "kind", "surface", "path", "visitor_key", "correlation_id", "server_ts")}},
+                {{SendingSites.Of(SendingSites.ThePeriod, "event_id", "kind", "surface", "path", "visitor_key", "correlation_id", "server_ts")}},
                 {{ReconciledEvents.Reconciliation}}{{kept.Following}},
                 sourced AS
                 (
                     SELECT
                         visitor_key,
-                        anyIf(source, source != '') AS source,
-                        anyIf(site, site != '') AS site,
+                        argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled,
+                        tupleElement(settled, 1) AS source,
+                        tupleElement(settled, 2) AS site,
+                        tupleElement(settled, 3) AS address,
                         toInt64(sum(page_views)) AS page_views
                     FROM
                     (
                         SELECT
                             visitor_key,
                             path,
-                            anyIf({{source}}, source_site != '') AS source,
-                            anyIf({{sendingSite}}, source_site != '') AS site,
+                            argMinIf(({{source}}, {{sendingSite}}, {{SendingAddress}}), (server_ts, event_id), sending_host != '') AS sent,
+                            minIf((server_ts, event_id), sending_host != '') AS sent_at,
                             {{ReconciledEvents.DeliveredPageViews(16)}}
                         FROM {{kept.Source}}
                         WHERE visitor_key != ''
@@ -2987,6 +3027,8 @@ public static class AnalyticsSqlCompiler
                 site,
                 visitors,
                 page_views,
+                addresses,
+                only_address,
                 toInt64(sum(visitors) OVER ()) AS total_visitors,
                 toInt64(count() OVER ()) AS total_sources,
                 toInt64(max(visitors) OVER ()) AS most_visitors
@@ -2996,19 +3038,24 @@ public static class AnalyticsSqlCompiler
                     source,
                     site,
                     toInt64(count()) AS visitors,
-                    toInt64(sum(page_views)) AS page_views
-                FROM sourced
+                    toInt64(sum(page_views)) AS page_views,
+                    toInt64(uniqExactIf(address, address != '')) AS addresses,
+                    if(addresses = 1, anyIf(address, address != ''), '') AS only_address
+                FROM sourced{{narrowing}}
                 GROUP BY source, site
             )
             ORDER BY visitors DESC, source, site
             LIMIT {limit:UInt32} OFFSET {offset:UInt32}
             """;
 
+        QueryParameter[] within = query.Within is null ? [] : [new QueryParameter(WithinParameter, query.Within)];
+
         return new CompiledStatement(
             sql,
             [
                 .. WindowParameters(scope, query.Range),
                 .. SendingSites.Parameters(query.SiteDomain),
+                .. within,
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),

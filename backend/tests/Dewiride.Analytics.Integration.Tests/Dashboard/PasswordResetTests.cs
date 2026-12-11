@@ -262,6 +262,27 @@ public sealed class PasswordResetTests(AnalyticsStackFixture stack)
             .SingleAsync(candidate => candidate.Email == address, Cancellation.Token);
 
         confirmed.EmailConfirmed.Should().BeTrue();
+        install.Confirmations.Confirmed.Should().Equal(confirmed.Id);
+    }
+
+    /// <summary>
+    /// What follows from proving an address follows once. A second reset proves nothing new, and
+    /// an edition that welcomes a confirmed account must not be told to welcome it again.
+    /// </summary>
+    [Fact]
+    public async Task A_Second_Reset_Says_Nothing_More_About_The_Address()
+    {
+        await using var install = MailboxInstall.Start(stack);
+        var address = await RegisteredAsync();
+        using var browser = await Browser.OpenAsync(install);
+
+        var first = await LinkFollowedAsync(install, browser, address);
+        (await browser.PostAsync(Complete, first)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var second = await LinkFollowedAsync(install, browser, address);
+        (await browser.PostAsync(Complete, second)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        install.Confirmations.Confirmed.Should().ContainSingle();
     }
 
     [Fact]

@@ -29,11 +29,13 @@ namespace Dewiride.Analytics.Infrastructure.Accounts;
 /// <param name="accounts">Account store.</param>
 /// <param name="email">How messages leave the building.</param>
 /// <param name="dashboard">Where the screens are published, for the link.</param>
+/// <param name="confirmations">What follows from a reset proving an address for the first time.</param>
 /// <param name="logger">Log.</param>
 public sealed class PasswordReset(
     UserManager<ApplicationUser> accounts,
     IEmailSender email,
     IOptions<DashboardOptions> dashboard,
+    IEnumerable<IAddressConfirmationObserver> confirmations,
     ILogger<PasswordReset> logger) : IPasswordReset
 {
     /// <summary>
@@ -100,12 +102,21 @@ public sealed class PasswordReset(
         // Receiving the link is also the whole of what confirming an address attests, so an
         // account that had never confirmed one is confirmed by it. Both writes are saved by the
         // calls below, which update the account.
+        var firstProof = !user.EmailConfirmed;
         user.EmailConfirmed = true;
 
         await accounts.SetLockoutEndDateAsync(user, null).ConfigureAwait(false);
         await accounts.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
 
         PasswordResetLog.Completed(logger);
+
+        if (firstProof)
+        {
+            foreach (var confirmation in confirmations)
+            {
+                await confirmation.ConfirmedAsync(user.Id, cancellationToken).ConfigureAwait(false);
+            }
+        }
 
         return PasswordResetOutcome.Reset;
     }

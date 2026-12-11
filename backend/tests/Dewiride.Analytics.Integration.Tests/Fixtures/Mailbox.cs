@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Dewiride.Analytics.Application.Accounts;
 using Dewiride.Analytics.Application.Notifications;
 using Dewiride.Analytics.Infrastructure;
 using Dewiride.Analytics.Infrastructure.ClickHouse;
@@ -41,6 +42,9 @@ internal sealed class MailboxInstall : WebApplicationFactory<Program>
     /// <summary>Everything this installation has tried to send.</summary>
     public Mailbox Mailbox { get; } = new();
 
+    /// <summary>Every account this installation said had proved its address for the first time.</summary>
+    public AddressConfirmations Confirmations { get; } = new();
+
     /// <summary>
     /// Brings a host up against the running stack, with its messages kept rather than logged.
     /// </summary>
@@ -79,8 +83,33 @@ internal sealed class MailboxInstall : WebApplicationFactory<Program>
         // which is honest but is not what a deployment sends.
         builder.UseSetting(TestSettings.PublicAddress, PublicAddress);
 
-        // Runs after the product has registered its own, so this is the one that answers.
-        builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mailbox));
+        // Runs after the product has registered its own, so this is the one that answers. The free
+        // product registers nothing that follows from an address being proved, so the one kept
+        // here is the only one told.
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IEmailSender>(Mailbox);
+            services.AddSingleton<IAddressConfirmationObserver>(Confirmations);
+        });
+    }
+}
+
+/// <summary>
+/// Keeps every account an installation said had proved its address, instead of acting on it.
+/// </summary>
+internal sealed class AddressConfirmations : IAddressConfirmationObserver
+{
+    private readonly ConcurrentQueue<Guid> _confirmed = new();
+
+    /// <summary>The accounts told of, in the order they were.</summary>
+    public IReadOnlyCollection<Guid> Confirmed => _confirmed;
+
+    /// <inheritdoc />
+    public Task ConfirmedAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        _confirmed.Enqueue(userId);
+
+        return Task.CompletedTask;
     }
 }
 

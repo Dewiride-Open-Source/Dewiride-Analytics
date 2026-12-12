@@ -325,6 +325,14 @@ export function sourceAddressesKey(
   ] as const;
 }
 
+/**
+ * Beneath the list of sources about everybody, since that is the only list with a row of crawlers to
+ * open, so anything that lets go of it lets go of the crawlers inside it too.
+ */
+export function sourceCrawlersKey(siteId: string, window: AnalyticsWindow) {
+  return ['sites', siteId, 'sources', window.from, window.to, 'everybody', 'crawlers'] as const;
+}
+
 export function devicesKey(siteId: string, window: AnalyticsWindow, population: Population) {
   return ['sites', siteId, 'devices', window.from, window.to, population] as const;
 }

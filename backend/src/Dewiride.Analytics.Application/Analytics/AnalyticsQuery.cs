@@ -480,6 +480,44 @@ public sealed record SiteSourcesQuery : AnalyticsQuery
     public Population Population { get; init; } = Population.Everybody;
 }
 
+/// <summary>
+/// The crawlers among a window's visitors, by what each was and the name it went by.
+/// </summary>
+/// <remarks>
+/// <para>
+/// What the row of crawlers on a list of sources is made of: the same visitors, settled by the
+/// same rules as <see cref="SiteSourcesQuery"/> asked about everybody, so the rows here add up to
+/// that row. There is no question about people, since none of them is a crawler.
+/// </para>
+/// <para>
+/// A crawler is counted under the verdict on its newest judged visit, the crawler name that
+/// verdict carries and the company that confirmed it. The name is the catalogue's own spelling,
+/// never text the visitor wrote, and the company is read from a confirmation alone: a crawler
+/// nothing confirmed is counted under the name it gave, with no company, however plainly the name
+/// belongs to one.
+/// </para>
+/// </remarks>
+public sealed record SiteSourceCrawlersQuery : AnalyticsQuery
+{
+    /// <summary>Asks for the crawlers among a window's visitors.</summary>
+    /// <param name="range">The window to count over.</param>
+    /// <param name="siteDomain">
+    /// The measured site's own address, which the list of sources the crawlers are counted beside
+    /// leaves out of every source.
+    /// </param>
+    /// <exception cref="ArgumentException">The site's own address is missing.</exception>
+    public SiteSourceCrawlersQuery(TimeRange range, string siteDomain)
+        : base(range)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(siteDomain);
+
+        SiteDomain = siteDomain;
+    }
+
+    /// <summary>The measured site's own address, whose traffic is not a source.</summary>
+    public string SiteDomain { get; }
+}
+
 /// <summary>What one row of a source list stands for.</summary>
 public enum SourceGrouping
 {

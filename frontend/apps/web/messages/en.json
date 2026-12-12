@@ -424,6 +424,14 @@
       "addressesOf": "Addresses {site} sent visitors from",
       "addressesNav": "More addresses from {site}",
       "noAddresses": "No addresses to list for this period.",
+      "crawlerKind": {
+        "known-search-crawler": "Search engine crawlers",
+        "known-ai-crawler": "AI crawlers",
+        "suspected-ai-crawler": "Say they're AI crawlers",
+        "generic-web-crawler": "Other crawlers"
+      },
+      "nameless": "Names not on our list",
+      "noCrawlers": "No crawlers to list for this period.",
       "empty": {
         "title": "Nothing has sent visitors yet",
         "body": "When somebody follows a link to your site, where they came from appears here."
@@ -1123,7 +1131,8 @@
       "verified": "confirmed"
     },
     "named": {
-      "both": "{crawler} · {operator}"
+      "both": "{crawler} · {operator}",
+      "claimed": "{crawler} <quiet>· not confirmed</quiet>"
     },
     "surface": {
       "unknown": "your website",

@@ -187,6 +187,32 @@ internal sealed class ClickHouseTelemetryQueries(IClickHouseClient client, Keepi
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<SiteSourceCrawlerRow>> GetSiteSourceCrawlersAsync(
+        TenantScope scope,
+        SiteSourceCrawlersQuery query,
+        CancellationToken cancellationToken)
+    {
+        var rows = new List<SiteSourceCrawlerRow>();
+
+        await using var reader = await ExecuteAsync(
+                AnalyticsSqlCompiler.Compile(scope, query),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(new SiteSourceCrawlerRow(
+                StoredNames.Categories[reader.GetString(0)],
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt64(3),
+                reader.GetInt64(4)));
+        }
+
+        return rows;
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<SiteDeviceKindRow>> GetSiteDeviceKindsAsync(
         TenantScope scope,
         SiteDeviceKindsQuery query,

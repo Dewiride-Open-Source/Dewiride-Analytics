@@ -68,6 +68,16 @@ public interface ITelemetryQueries
         SiteSourcesQuery query,
         CancellationToken cancellationToken);
 
+    /// <summary>Returns the crawlers among a window's visitors, busiest first.</summary>
+    /// <param name="scope">Proof the caller may read this site.</param>
+    /// <param name="query">The window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>One row per verdict, crawler name and confirming company the window held.</returns>
+    Task<IReadOnlyList<SiteSourceCrawlerRow>> GetSiteSourceCrawlersAsync(
+        TenantScope scope,
+        SiteSourceCrawlersQuery query,
+        CancellationToken cancellationToken);
+
     /// <summary>Returns one slice of what a site's visitors operated, most pressed first.</summary>
     /// <param name="scope">Proof the caller may read this site.</param>
     /// <param name="query">The window, the grouping, and which slice of the list to return.</param>
@@ -855,6 +865,26 @@ public readonly record struct SiteSourceRow(
     long Addresses,
     string OnlyAddress,
     bool Crawlers);
+
+/// <summary>
+/// The crawlers of one kind that went by one name, among a window's visitors.
+/// </summary>
+/// <param name="Category">What the engine concluded these visitors were.</param>
+/// <param name="Crawler">
+/// The name they gave, in the catalogue's own spelling, or empty where they gave none the catalogue
+/// knows.
+/// </param>
+/// <param name="Operator">
+/// The company that confirmed them as its own crawlers, or empty where nothing did.
+/// </param>
+/// <param name="Visitors">How many visitors.</param>
+/// <param name="PageViews">How many pages they opened.</param>
+public readonly record struct SiteSourceCrawlerRow(
+    TrafficCategory Category,
+    string Crawler,
+    string Operator,
+    long Visitors,
+    long PageViews);
 
 /// <summary>
 /// One kind of device and how much of a window's audience was on it.

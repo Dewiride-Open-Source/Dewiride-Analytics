@@ -270,8 +270,15 @@ export function byWeight(reasons: readonly VisitReason[]): readonly VisitReason[
   return [...reasons].sort((first, second) => second.weight - first.weight);
 }
 
-/** A confirmed crawler as a row names it: what people call it, and the company that runs it. */
-export interface CrawlerName {
+/**
+ * A crawler as a row names it: by the name it gave, and by the company behind it only where that
+ * company confirmed the address the crawler came from.
+ */
+export type CrawlerName = ConfirmedCrawlerName | ClaimedCrawlerName;
+
+/** A crawler whose company vouched for the address it came from. */
+export interface ConfirmedCrawlerName {
+  readonly confirmed: true;
   /** The name it declared, from this product's own catalogue; nothing where it declared none. */
   readonly crawler: string | null;
   /** The company that vouched for the address it came from. */
@@ -279,27 +286,52 @@ export interface CrawlerName {
 }
 
 /**
- * The name a confirmed crawler is called on a row, or nothing where the visitor is not one.
+ * A crawler that gave a name from this product's own catalogue, and that nothing confirmed.
  *
- * Only a confirmed identity is named. The token a crawler declared is what people know it by — a
- * name from this product's own catalogue, never the words the request arrived with — and the
- * company is the one that vouched for the address, so both are taken onto the row only once that
- * company has. Either stands alone where the other is missing. A name any visitor can claim is never
- * lifted onto the row, however loudly it was claimed.
+ * It carries no company, and the type says so: a name anybody can claim is shown as a claim, and
+ * the company it belongs to is never named on the strength of it.
+ */
+export interface ClaimedCrawlerName {
+  readonly confirmed: false;
+  readonly crawler: string;
+}
+
+/**
+ * The name a crawler is called on a row, or nothing where the visitor gave none this product knows.
+ *
+ * The name is the token the crawler declared, from this product's own catalogue and never the words
+ * the request arrived with, so it is shown whether or not anything bore it out — confirmed or marked
+ * as not confirmed. The company is the one that vouched for the address, and so is named only once
+ * it has; a confirmed crawler that declared no name is named by its company alone.
  *
  * Takes the observations rather than a visit, so a row that is still being watched can be named
  * the same way as one that has finished.
  */
 export function namedAs(supporting: readonly VisitReason[]): CrawlerName | null {
+  const declared = supporting.find((reason) => reason.code === DECLARED_CRAWLER);
   const confirmed = supporting.find((reason) => reason.code === CONFIRMED_CRAWLER);
+  const crawler = declared?.values.token || null;
 
   if (confirmed === undefined) {
-    return null;
+    return crawler === null ? null : { confirmed: false, crawler };
   }
 
-  const declared = supporting.find((reason) => reason.code === DECLARED_CRAWLER);
-  const crawler = declared?.values.token || null;
   const operator = confirmed.values.operator || null;
 
-  return crawler === null && operator === null ? null : { crawler, operator };
+  return crawler === null && operator === null ? null : { confirmed: true, crawler, operator };
+}
+
+/**
+ * The name a crawler on a list is called, from the name it gave and the company that confirmed it,
+ * each empty where there is none.
+ *
+ * A confirmation always names its company, so a list that carries no confirmation of its own can
+ * tell a confirmed crawler from one that only said who it was by whether a company is named.
+ */
+export function listedAs(crawler: string, company: string): CrawlerName | null {
+  if (company !== '') {
+    return { confirmed: true, crawler: crawler || null, operator: company };
+  }
+
+  return crawler === '' ? null : { confirmed: false, crawler };
 }

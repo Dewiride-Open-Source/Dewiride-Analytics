@@ -926,6 +926,45 @@ export const aiCrawlersSchema = z.object({
 });
 
 /**
+ * The verdicts that make a visitor one of the crawlers on a list of sources, and the only ones a
+ * list of those crawlers holds.
+ */
+export const crawlerCategorySchema = trafficCategorySchema.extract([
+  'known-search-crawler',
+  'known-ai-crawler',
+  'suspected-ai-crawler',
+  'generic-web-crawler',
+]);
+
+/**
+ * The visitors on a list of sources who were one crawler.
+ *
+ * The name is the classifier's own spelling of the one the crawler gave, never text a visitor
+ * wrote, and empty where it gave none this product knows. The company is the one that confirmed the
+ * address the crawler came from, and empty wherever nothing confirmed it — so a crawler that only
+ * said who it was carries its name and never a company.
+ */
+export const sourceCrawlerSchema = z.object({
+  category: crawlerCategorySchema,
+  crawler: z.string(),
+  company: z.string(),
+  visitors: z.number().int(),
+  pageViews: z.number().int(),
+});
+
+/**
+ * Who the crawlers on a period's list of sources were, busiest first.
+ *
+ * The visitors counted are exactly the ones the list's row of crawlers stands for, so the rows here
+ * add up to it. Unpaged: the names are this product's own list of crawlers, and so are few.
+ */
+export const sourceCrawlersSchema = z.object({
+  from: timestamp,
+  to: timestamp,
+  crawlers: z.array(sourceCrawlerSchema),
+});
+
+/**
  * What generated a website's traffic across its whole record, month by month or year by year.
  *
  * The same table as a period's, save that a month left out — never counted, or kept before its
@@ -1241,6 +1280,9 @@ export type TrafficSeries = z.infer<typeof trafficSeriesSchema>;
 export type AiCrawlerVisits = z.infer<typeof aiCrawlerVisitsSchema>;
 export type AiCompany = z.infer<typeof aiCompanySchema>;
 export type AiCrawlers = z.infer<typeof aiCrawlersSchema>;
+export type CrawlerCategory = z.infer<typeof crawlerCategorySchema>;
+export type SourceCrawler = z.infer<typeof sourceCrawlerSchema>;
+export type SourceCrawlers = z.infer<typeof sourceCrawlersSchema>;
 
 /**
  * Who came, as either answer carries it: a period's, every bucket of which was counted, or all

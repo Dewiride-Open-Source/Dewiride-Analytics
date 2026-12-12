@@ -24,6 +24,7 @@ import {
   readSitemapStatus,
   readSoftware,
   readSourceAddresses,
+  readSourceCrawlers,
   readSources,
   readTraffic,
   readTrafficSeries,
@@ -466,6 +467,29 @@ describe('asking the engine about all time', () => {
     engineAnswering(200, { ...NEVER_MEASURED, missing: ['2026-13'] });
 
     await expect(readAllTime(SITE, 'everybody')).rejects.toThrow();
+  });
+});
+
+describe('asking the engine who the crawlers on a list of sources were', () => {
+  /** Only a list about everybody has a row of crawlers, so the question names no population. */
+  it('asks about the period alone, under the list of sources', async () => {
+    const engine = engineAnswering(200, { from: FROM, to: TO, crawlers: [] });
+
+    await readSourceCrawlers(SITE, PERIOD);
+
+    expect(addressOf(engine.first().path)).toBe(`/api/sites/${SITE}/sources/crawlers`);
+    expect([...askedIn(engine.first().path).keys()]).toEqual(['from', 'to']);
+  });
+
+  /** A kind of crawler the screen has no heading for is refused rather than shown under none. */
+  it('refuses an answer naming a verdict that is not a crawler', async () => {
+    engineAnswering(200, {
+      from: FROM,
+      to: TO,
+      crawlers: [{ category: 'likely-human', crawler: '', company: '', visitors: 1, pageViews: 1 }],
+    });
+
+    await expect(readSourceCrawlers(SITE, PERIOD)).rejects.toThrow();
   });
 });
 

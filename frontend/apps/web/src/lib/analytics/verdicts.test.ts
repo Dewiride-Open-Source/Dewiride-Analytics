@@ -3,6 +3,7 @@ import { TONE_FILLS } from '@/components/dashboard/verdict-badge';
 import {
   byWeight,
   CATEGORY_TONES,
+  listedAs,
   namedAs,
   reasonKey,
   reasonValues,
@@ -192,7 +193,7 @@ describe('the name a crawler is called on a row', () => {
     100,
   );
 
-  it('names a crawler on the row only once the company behind it vouched for the address', () => {
+  it('names a crawler and its company once the company vouched for the address', () => {
     const found = namedAs([
       CONFIRMED,
       reason(
@@ -202,15 +203,22 @@ describe('the name a crawler is called on a row', () => {
       ),
     ]);
 
-    expect(found).toStrictEqual({ crawler: 'Googlebot', operator: 'Google' });
+    expect(found).toStrictEqual({ confirmed: true, crawler: 'Googlebot', operator: 'Google' });
   });
 
   it('names the company alone where a confirmed crawler declared no name this product knows', () => {
-    expect(namedAs([CONFIRMED])).toStrictEqual({ crawler: null, operator: 'Google' });
+    expect(namedAs([CONFIRMED])).toStrictEqual({
+      confirmed: true,
+      crawler: null,
+      operator: 'Google',
+    });
   });
 
-  /** A name any visitor can claim is never lifted onto the row, however loudly it was claimed. */
-  it('names nothing for a claim nobody confirmed', () => {
+  /**
+   * The name a crawler claimed is the catalogue's own spelling, so it is shown, as a claim — and the
+   * company the catalogue files it under is not, however plainly the name belongs to one.
+   */
+  it('names a claim nobody confirmed as a claim, without the company it names', () => {
     const found = namedAs([
       reason('identity.declared_crawler', {
         operator: 'OpenAI',
@@ -220,11 +228,37 @@ describe('the name a crawler is called on a row', () => {
       reason('identity.unverified_claim', {}, 0, 'neutral'),
     ]);
 
-    expect(found).toBeNull();
+    expect(found).toStrictEqual({ confirmed: false, crawler: 'GPTBot' });
   });
 
   it('names nothing where nothing was said', () => {
     expect(namedAs([])).toBeNull();
+  });
+});
+
+describe('the name a crawler is called on a list', () => {
+  it('names a crawler by its company wherever a company is named, since only a confirmation names one', () => {
+    expect(listedAs('Baiduspider', 'Baidu')).toStrictEqual({
+      confirmed: true,
+      crawler: 'Baiduspider',
+      operator: 'Baidu',
+    });
+    expect(listedAs('', 'Google')).toStrictEqual({
+      confirmed: true,
+      crawler: null,
+      operator: 'Google',
+    });
+  });
+
+  it('names a crawler with no company as a claim', () => {
+    expect(listedAs('meta-webindexer', '')).toStrictEqual({
+      confirmed: false,
+      crawler: 'meta-webindexer',
+    });
+  });
+
+  it('names nothing for a crawler that gave no name this product knows', () => {
+    expect(listedAs('', '')).toBeNull();
   });
 });
 

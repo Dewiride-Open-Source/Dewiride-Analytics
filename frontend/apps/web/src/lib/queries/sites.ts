@@ -46,6 +46,7 @@ import {
   readSeries,
   readSoftware,
   readSourceAddresses,
+  readSourceCrawlers,
   readSources,
   readTraffic,
   readTrafficSeries,
@@ -92,6 +93,7 @@ import {
   sitesKey,
   softwareKey,
   sourceAddressesKey,
+  sourceCrawlersKey,
   sourcesKey,
   trafficKey,
   trafficSeriesKey,
@@ -590,6 +592,21 @@ export function useSourceAddresses(
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: FRESH_FOR,
+  });
+}
+
+/**
+ * Who the crawlers on a period's list of sources were.
+ *
+ * Asked for only once somebody opens the row of crawlers, and held current for as long as answers
+ * that only change as visits finish, since every row of it rests on a verdict.
+ */
+export function useSourceCrawlers(siteId: string, window: AnalyticsWindow) {
+  return useQuery({
+    queryKey: sourceCrawlersKey(siteId, window),
+    queryFn: () => readSourceCrawlers(siteId, window),
+    retry: false,
+    staleTime: JUDGED_FRESH_FOR,
   });
 }
 

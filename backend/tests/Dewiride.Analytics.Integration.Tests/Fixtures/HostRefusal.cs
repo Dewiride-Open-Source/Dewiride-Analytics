@@ -8,11 +8,13 @@ namespace Dewiride.Analytics.Integration.Tests.Fixtures;
 /// <remarks>
 /// A test host runs the product on a thread of its own and then asks it for its lifetime. A product
 /// that refused at once may already be disposed by then, and the same refusal then comes back as
-/// being unable to ask, so it is tried again until the refusal itself is seen.
+/// being unable to ask, so it is tried again until the refusal itself is seen. How often the race is
+/// lost depends on the machine: a shared build runner has lost it five times running, so the attempts
+/// are many and each is cheap, since a host that refuses stops within milliseconds.
 /// </remarks>
 internal static class HostRefusal
 {
-    private const int Attempts = 5;
+    private const int Attempts = 25;
 
     /// <summary>
     /// Starts a host that should not start.

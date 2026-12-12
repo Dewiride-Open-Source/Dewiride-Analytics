@@ -690,6 +690,109 @@ public static class AnalyticsSqlCompiler
         """;
 
     /// <summary>
+    /// The campaigns a window's judged visits arrived from, each counted by what its visits were
+    /// concluded to be.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The period is rebuilt into visits on the same terms as <see cref="JudgedVisitDetails"/> — a
+    /// day either side of it, the two halves of the measurement reconciled, and the grouping every
+    /// other answer uses — because a visit is joined to its verdict on the identity the engine
+    /// derives, and an identity reproduced any other way matches nothing. Only the columns a
+    /// campaign needs are read, so the rebuild costs what the grouping costs and no more.
+    /// </para>
+    /// <para>
+    /// A visit's campaign is the first report in it to name one, by when it was received and then by
+    /// its identifier, so two reports in one millisecond settle the same way every time. Only page
+    /// views carry a campaign, so the first report naming one is the first page view that did. A
+    /// visit naming none holds four empty names.
+    /// </para>
+    /// <para>
+    /// Campaigns are placed by how many visits each brought and then by their names, and only the
+    /// busiest are kept. The visits that named none are kept whatever their number, because they
+    /// are not one of the campaigns being placed.
+    /// </para>
+    /// </remarks>
+    private static readonly string CampaignCounts = $$"""
+        WITH
+            windowed AS
+            (
+                SELECT
+                    event_id,
+                    surface,
+                    visitor_key,
+                    correlation_id,
+                    server_ts,
+                    kind,
+                    path,
+                    campaign_source,
+                    campaign_medium,
+                    campaign_name,
+                    ad_network
+                FROM events
+                WHERE site_id = {site_id:UUID}
+                  AND {{SendingSites.ThePeriodAndTheVisitsAcrossIt}}
+            ),
+            {{ReconciledEvents.Reconciliation}},
+            {{VisitGrouping.Of(VisitGrouping.EveryVisitor)}},
+            campaigned AS
+            (
+                SELECT
+                    concat(visitor_key, ':', toString(toUnixTimestamp64Milli(min(server_ts)))) AS session_key,
+                    argMinIf(
+                        (campaign_source, campaign_medium, campaign_name, ad_network),
+                        (server_ts, event_id),
+                        campaign_source != ''
+                            OR campaign_medium != ''
+                            OR campaign_name != ''
+                            OR ad_network != '') AS campaign
+                FROM opened
+                GROUP BY visitor_key, visit_ordinal
+                HAVING min(server_ts) >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+                   AND min(server_ts) < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+            ),
+            verdicts_by_campaign AS
+            (
+                SELECT
+                    campaign,
+                    category,
+                    toInt64(count()) AS visits
+                FROM
+                {{OneVerdictPerVisit(8)}} AS judged
+                INNER JOIN campaigned USING (session_key)
+                GROUP BY campaign, category
+            ),
+            totalled AS
+            (
+                SELECT
+                    campaign,
+                    category,
+                    visits,
+                    toUInt8(campaign = ('', '', '', '')) AS untagged,
+                    sum(visits) OVER (PARTITION BY campaign) AS campaign_visits
+                FROM verdicts_by_campaign
+            ),
+            placed AS
+            (
+                SELECT
+                    *,
+                    dense_rank() OVER (PARTITION BY untagged ORDER BY campaign_visits DESC, campaign) AS place
+                FROM totalled
+            )
+        SELECT
+            campaign.1 AS source,
+            campaign.2 AS medium,
+            campaign.3 AS name,
+            campaign.4 AS network,
+            category,
+            visits,
+            untagged
+        FROM placed
+        WHERE untagged OR place <= {limit:UInt32}
+        ORDER BY untagged, place, visits DESC, category
+        """;
+
+    /// <summary>
     /// Compiles a question into a statement.
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
@@ -1259,10 +1362,11 @@ public static class AnalyticsSqlCompiler
     /// states rather than papers over.
     /// </para>
     /// <para>
-    /// Two of them then reach back into the activity behind those verdicts — the list for every row
-    /// it shows, and both it and the facets for the whole period when what a visit was is what is
-    /// being asked — because what a visit was is a different thing from what it was concluded to
-    /// be, is stored nowhere, and has to be rebuilt before it can be shown or asked about.
+    /// Three of them then reach back into the activity behind those verdicts — the list for every
+    /// row it shows, and the list, the facets and the campaigns for the whole period when what a
+    /// visit was is what is being asked — because what a visit was is a different thing from what
+    /// it was concluded to be, is stored nowhere, and has to be rebuilt before it can be shown or
+    /// asked about.
     /// </para>
     /// </remarks>
     private static CompiledStatement? CompileFromVerdicts(TenantScope scope, AnalyticsQuery query) =>
@@ -1272,6 +1376,7 @@ public static class AnalyticsSqlCompiler
             TrafficSeriesQuery series => CompileTrafficSeries(scope, series),
             JudgedSessionsQuery judged => CompileJudgedSessions(scope, judged),
             SiteVisitFacetsQuery facets => CompileSiteVisitFacets(scope, facets),
+            SiteCampaignsQuery campaigns => CompileSiteCampaigns(scope, campaigns),
             _ => null,
         };
 
@@ -2513,6 +2618,34 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(IdleParameter, (long)query.IdleTimeout.TotalSeconds),
                 LongestVisit(),
                 new QueryParameter(MostValuesParameter, (uint)SiteVisitFacetsQuery.MostValues),
+            ]);
+
+    /// <summary>
+    /// Counts the campaigns a window's judged visits arrived from.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// One verdict per visit, under the newest ruleset that judged it, on the same terms as the
+    /// list of visits — so a visit judged twice is counted once, as what a reader opening it would
+    /// be told it was.
+    /// </para>
+    /// <para>
+    /// An inner join, so a visit whose activity has aged out of the store is counted nowhere: what it
+    /// arrived from cannot be read again, and counting it among the visits that named no campaign
+    /// would be a claim about the visitor rather than about the store.
+    /// </para>
+    /// </remarks>
+    /// <param name="scope">The authorisation decision the statement is bound to.</param>
+    /// <param name="query">The question.</param>
+    /// <returns>The statement and its bound values.</returns>
+    private static CompiledStatement CompileSiteCampaigns(TenantScope scope, SiteCampaignsQuery query) =>
+        new(
+            CampaignCounts,
+            [
+                .. WindowParameters(scope, query.Range),
+                new QueryParameter(IdleParameter, (long)query.IdleTimeout.TotalSeconds),
+                LongestVisit(),
+                new QueryParameter(LimitParameter, (uint)query.Limit),
             ]);
 
     /// <summary>

@@ -1027,6 +1027,65 @@ public sealed record SiteVisitFacetsQuery : AnalyticsQuery
 }
 
 /// <summary>
+/// The campaigns a window's judged visits arrived from, busiest first, each with what its visits
+/// were concluded to be.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A visit's campaign is the first one any page view in it named. Somebody who arrived from an
+/// advert and then followed a tagged link on the site itself arrived from the advert, and a visit
+/// is counted under one campaign however many its pages named. It is the first page view naming
+/// one rather than the page the visit opened at, because where both the site's server and the
+/// visitor's browser reported the same arrival, the copy that stands for it may be the server's —
+/// which is told the path alone.
+/// </para>
+/// <para>
+/// Only judged visits take part, on the same terms as <see cref="TrafficBreakdownQuery"/>. What a
+/// campaign brought is asked because the visits behind it may not be people, so a count that
+/// included visits nobody has judged yet could not say what any of them were; a window reaching
+/// into the last half-hour reports less than the headline totals do, as every answer drawn from
+/// verdicts does.
+/// </para>
+/// <para>
+/// The visits that named no campaign are counted too, as one answer beside the list rather than
+/// as a row on it, so a reader can see what share of a window campaigns brought at all. An edition
+/// that reads no campaigns stores none, and every visit it holds is among those.
+/// </para>
+/// <para>
+/// A campaign's names were written by whoever made the link, sometimes anybody at all, so the list
+/// is cut at <see cref="MostCampaigns"/> however many names a window holds. The order is total —
+/// busiest first, and the names themselves break a tie — so the same window always lists the same
+/// campaigns.
+/// </para>
+/// </remarks>
+public sealed record SiteCampaignsQuery : AnalyticsQuery
+{
+    /// <summary>Most campaigns any one question may ask for.</summary>
+    public const int MostCampaigns = 50;
+
+    /// <summary>Asks for the busiest campaigns in a window.</summary>
+    /// <param name="range">The window to count over, by when each visit began.</param>
+    /// <param name="idleTimeout">How long a visitor may be quiet before their next activity is a new visit.</param>
+    /// <param name="limit">How many campaigns to return, at most <see cref="MostCampaigns"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The limit is outside its bounds.</exception>
+    public SiteCampaignsQuery(TimeRange range, TimeSpan idleTimeout, int limit)
+        : base(range)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MostCampaigns);
+
+        IdleTimeout = idleTimeout;
+        Limit = limit;
+    }
+
+    /// <summary>How long a visitor may be quiet before their next activity is a new visit.</summary>
+    public TimeSpan IdleTimeout { get; }
+
+    /// <summary>How many campaigns to return.</summary>
+    public int Limit { get; }
+}
+
+/// <summary>
 /// Everyone seen on a site in the last stretch of minutes, with what each of them did in it.
 /// </summary>
 /// <remarks>

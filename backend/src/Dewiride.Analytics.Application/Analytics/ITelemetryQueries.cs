@@ -299,6 +299,20 @@ public interface ITelemetryQueries
         SiteVisitFacetsQuery query,
         CancellationToken cancellationToken);
 
+    /// <summary>Returns the campaigns a window's judged visits arrived from.</summary>
+    /// <param name="scope">Proof the caller may read this site.</param>
+    /// <param name="query">The window, and how many campaigns to carry back.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>
+    /// The busiest campaigns, each with its visits by what they were concluded to be, and the visits
+    /// that named no campaign counted the same way. Both are empty where the window holds no judged
+    /// visit whose activity is still in the telemetry store.
+    /// </returns>
+    Task<SiteCampaigns> GetSiteCampaignsAsync(
+        TenantScope scope,
+        SiteCampaignsQuery query,
+        CancellationToken cancellationToken);
+
     /// <summary>Returns everyone seen on a site in the last stretch of minutes.</summary>
     /// <param name="scope">Proof the caller may read this site.</param>
     /// <param name="query">The stretch of minutes, and how many visitors to carry back.</param>
@@ -581,6 +595,43 @@ public sealed record VisitFacets
 /// <param name="Value">The value.</param>
 /// <param name="Visits">How many of the period's judged visits held it.</param>
 public readonly record struct VisitDetailCount<T>(T Value, long Visits);
+
+/// <summary>
+/// The campaigns a window's judged visits arrived from, and the visits that named none.
+/// </summary>
+/// <remarks>
+/// The visits that named no campaign sit beside the list rather than on it, because they are not a
+/// campaign: they are everything else the window held, and what share of it campaigns brought is
+/// the first question asked of the list.
+/// </remarks>
+/// <param name="Campaigns">The busiest campaigns, busiest first.</param>
+/// <param name="Untagged">The visits that named no campaign, by what they were concluded to be.</param>
+public sealed record SiteCampaigns(
+    ImmutableArray<CampaignVisits> Campaigns,
+    ImmutableArray<CategoryVisits> Untagged)
+{
+    /// <summary>A window that holds no judged visits.</summary>
+    public static SiteCampaigns Nothing { get; } = new([], []);
+}
+
+/// <summary>
+/// One campaign, and the visits it brought by what they were concluded to be.
+/// </summary>
+/// <param name="Campaign">The campaign, as the addresses its visits arrived at named it.</param>
+/// <param name="Verdicts">Its visits, one entry per conclusion any of them reached.</param>
+public sealed record CampaignVisits(Campaign Campaign, ImmutableArray<CategoryVisits> Verdicts);
+
+/// <summary>
+/// How many visits reached one conclusion.
+/// </summary>
+/// <remarks>
+/// Counted by category alone, without the weight behind each conclusion: the question asked of a
+/// campaign is whether it brought people or machinery, and the weight behind a conclusion belongs
+/// to the visit it was reached about, where the list of visits shows it.
+/// </remarks>
+/// <param name="Category">What the engine concluded generated the visits.</param>
+/// <param name="Visits">How many visits it concluded that of.</param>
+public readonly record struct CategoryVisits(TrafficCategory Category, long Visits);
 
 /// <summary>
 /// Headline totals for a site over a window.

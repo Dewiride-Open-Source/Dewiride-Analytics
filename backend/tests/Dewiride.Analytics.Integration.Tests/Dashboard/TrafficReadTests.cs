@@ -60,6 +60,54 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
         }
     }
 
+    /// <summary>
+    /// A campaign travels with the names its link gave it and the network spelled as the dashboard
+    /// looks it up, and its visits by the same category names every other answer uses.
+    /// </summary>
+    [Fact]
+    public async Task A_Member_Sees_The_Campaigns_Their_Visits_Arrived_From()
+    {
+        var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
+        var began = stack.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-1);
+        var advert = new Campaign { Source = "google", Medium = "cpc", Name = "spring-sale", Network = AdNetwork.Google };
+
+        await stack.Services.GetRequiredService<IEventSink>().WriteBatchAsync(
+            [
+                Probe(site.Id, began, "/.env") with { Campaign = advert },
+                Probe(site.Id, began.AddSeconds(1), "/.git/config"),
+                Probe(site.Id, began.AddSeconds(2), "/wp-login.php"),
+                Probe(site.Id, began.AddHours(1), "/.env", visitor: 1),
+                Probe(site.Id, began.AddHours(1).AddSeconds(1), "/.git/config", visitor: 1),
+                Probe(site.Id, began.AddHours(1).AddSeconds(2), "/wp-login.php", visitor: 1),
+            ],
+            Cancellation.Token);
+
+        await using (var scope = stack.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SessionClassifier>()
+                .CatchUpAsync(new SiteRegistration(site.Id, site.Domain, site.CreatedAt.AddDays(-2), site.TimeZoneId), Cancellation.Token);
+        }
+
+        var browser = await SignedInAsync(site.Id, SiteRole.Viewer);
+
+        using (browser)
+        {
+            var response = await browser.GetAsync($"/api/sites/{site.Id}/campaigns");
+
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var campaigns = await response.Content.ReadFromJsonAsync<CampaignsResponse>(Cancellation.Token);
+
+            campaigns.Should().NotBeNull();
+
+            var campaign = campaigns.Campaigns.Should().ContainSingle().Which;
+
+            campaign.Should().BeEquivalentTo(new { Source = "google", Medium = "cpc", Name = "spring-sale", Network = "google", Visits = 1L });
+            campaign.Verdicts.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
+            campaigns.Untagged.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
+        }
+    }
+
     [Fact]
     public async Task A_Member_Sees_Why_Each_Visit_Was_Judged_The_Way_It_Was()
     {
@@ -273,6 +321,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("visits")]
     [InlineData("traffic/series?granularity=day")]
     [InlineData("visits/facets")]
+    [InlineData("campaigns")]
     public async Task A_Site_Somebody_Has_No_Role_On_Is_Answered_As_Though_It_Did_Not_Exist(string screen)
     {
         var mine = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -294,6 +343,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("visits")]
     [InlineData("traffic/series?granularity=day")]
     [InlineData("visits/facets")]
+    [InlineData("campaigns")]
     public async Task Nobody_Signed_In_Is_Refused(string screen)
     {
         var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -316,6 +366,8 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("visits?device=hovercraft")]
     [InlineData("visits?sourceKind=telepathy")]
     [InlineData("visits/facets?from=2024-01-02T00:00:00Z&to=2024-01-01T00:00:00Z")]
+    [InlineData("campaigns?from=2024-01-02T00:00:00Z&to=2024-01-01T00:00:00Z")]
+    [InlineData("campaigns?from=2020-01-01T00:00:00Z&to=2024-01-01T00:00:00Z")]
     [InlineData("traffic?from=2020-01-01T00:00:00Z&to=2024-01-01T00:00:00Z")]
     [InlineData("traffic/series")]
     [InlineData("traffic/series?granularity=fortnight")]

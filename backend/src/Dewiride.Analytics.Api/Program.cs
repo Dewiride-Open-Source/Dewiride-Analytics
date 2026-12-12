@@ -53,6 +53,7 @@ app.MapInvitations();
 app.MapOrganization();
 app.MapClosure();
 app.MapSites();
+app.MapCampaigns();
 app.MapKeptHistory();
 app.MapInsightsPosts();
 app.MapInsightsPost();

@@ -21,6 +21,7 @@ vi.mock('@edition', () => ({
     notice: null,
     closure: () => <p>Your plan will not renew.</p>,
     settingsSections: [],
+    overviewPanels: [],
     messages: {},
   },
 }));

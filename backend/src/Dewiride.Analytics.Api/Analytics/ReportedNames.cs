@@ -188,6 +188,14 @@ internal static class ReportedNames
             [SitemapProblem.RobotsUnreadable] = "robots-unreadable",
         }.ToFrozenDictionary();
 
+    /// <summary>Wire name for each advertising network.</summary>
+    public static FrozenDictionary<AdNetwork, string> AdNetworks { get; } =
+        new Dictionary<AdNetwork, string>
+        {
+            [AdNetwork.Google] = "google",
+            [AdNetwork.Microsoft] = "microsoft",
+        }.ToFrozenDictionary();
+
     /// <summary>
     /// Reads a table backwards, so what a caller may name is exactly what may be reported.
     /// </summary>

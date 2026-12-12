@@ -769,6 +769,82 @@ internal sealed class ClickHouseTelemetryQueries(IClickHouseClient client, Keepi
     private readonly record struct DetailRow(string Detail, string Value, long Visits);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The statement returns one row per campaign and conclusion, the campaigns in their places and
+    /// the visits that named none after them, so the rows are read as runs: a change of campaign
+    /// closes the run before it. Whether a row named no campaign is the statement's answer rather
+    /// than a reading of its names, so a network a later release stores under a name this one does
+    /// not know still stands for a campaign of its own.
+    /// </remarks>
+    public async Task<SiteCampaigns> GetSiteCampaignsAsync(
+        TenantScope scope,
+        SiteCampaignsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var campaigns = ImmutableArray.CreateBuilder<CampaignVisits>();
+        var untagged = ImmutableArray.CreateBuilder<CategoryVisits>();
+        var verdicts = ImmutableArray.CreateBuilder<CategoryVisits>();
+        Campaign? current = null;
+
+        await using var reader = await ExecuteAsync(
+                AnalyticsSqlCompiler.Compile(scope, query),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var verdict = new CategoryVisits(StoredNames.Categories[reader.GetString(4)], reader.GetInt64(5));
+
+            if (reader.GetByte(6) == 1)
+            {
+                untagged.Add(verdict);
+                continue;
+            }
+
+            var campaign = CampaignOf(reader);
+
+            if (current is not null && current != campaign)
+            {
+                campaigns.Add(new CampaignVisits(current, verdicts.DrainToImmutable()));
+            }
+
+            current = campaign;
+            verdicts.Add(verdict);
+        }
+
+        if (current is not null)
+        {
+            campaigns.Add(new CampaignVisits(current, verdicts.DrainToImmutable()));
+        }
+
+        return new SiteCampaigns(campaigns.DrainToImmutable(), untagged.DrainToImmutable());
+    }
+
+    /// <summary>
+    /// Reads the campaign a row names.
+    /// </summary>
+    /// <remarks>
+    /// An empty name is a name the link did not give, and a network this build does not know reads
+    /// as none rather than as a failure: a row written by a later release must not stop an earlier
+    /// one showing the campaigns it does understand.
+    /// </remarks>
+    /// <param name="reader">The open row.</param>
+    /// <returns>The campaign.</returns>
+    private static Campaign CampaignOf(ClickHouseDataReader reader) =>
+        new()
+        {
+            Source = Named(reader.GetString(0)),
+            Medium = Named(reader.GetString(1)),
+            Name = Named(reader.GetString(2)),
+            Network = StoredNames.AdNetworks.TryGetValue(reader.GetString(3), out var network) ? network : null,
+        };
+
+    /// <summary>Reads a name the store holds as empty where there was none.</summary>
+    /// <param name="stored">What the store holds.</param>
+    /// <returns>The name, or <see langword="null"/>.</returns>
+    private static string? Named(string stored) => stored.Length == 0 ? null : stored;
+
+    /// <inheritdoc />
     public async Task<LiveVisitors> GetSiteLiveVisitorsAsync(
         TenantScope scope,
         SiteLiveVisitorsQuery query,

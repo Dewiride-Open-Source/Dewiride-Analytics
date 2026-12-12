@@ -309,6 +309,10 @@ internal static class SiteEndpoints
             .WithName("SiteSources")
             .WithSummary("Returns where a website's visitors came from over a period.");
 
+        routes.MapGet("/api/sites/{siteId:guid}/sources/crawlers", SourceCrawlersAsync)
+            .WithName("SiteSourceCrawlers")
+            .WithSummary("Returns the crawlers among a website's visitors over a period, by kind and name.");
+
         routes.MapGet("/api/sites/{siteId:guid}/devices", DevicesAsync)
             .WithName("SiteDevices")
             .WithSummary("Returns what kinds of device a website's audience read on over a period.");
@@ -663,6 +667,82 @@ internal static class SiteEndpoints
                         source.Addresses,
                         source.OnlyAddress,
                         source.Crawlers)),
+                ]));
+    }
+
+    /// <summary>
+    /// Returns what the row of crawlers on a list of where a website's visitors came from is made
+    /// of: each crawler by what the engine concluded it was, the name it went by and the company
+    /// that confirmed it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The same visitors as that row, over the same window, so the rows here add up to it. There is
+    /// no question about people: no person is a crawler, and the list kept to people has no row of
+    /// crawlers to open.
+    /// </para>
+    /// <para>
+    /// A company is named only where it confirmed the visits, and a name only where it is the
+    /// catalogue's — the statement reads both from the verdicts and never from what a visitor wrote.
+    /// The site's own address is read from what is stored against the site, as the list of sources
+    /// reads it, so both count the same visitors.
+    /// </para>
+    /// </remarks>
+    /// <param name="parameters">What the caller asked for.</param>
+    /// <param name="scopes">Resolves the caller's authority over the site.</param>
+    /// <param name="sites">Resolves the site's own address.</param>
+    /// <param name="telemetry">The telemetry store.</param>
+    /// <param name="clock">The clock the default window is measured back from.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The crawlers, a refusal, or nothing where the caller may not read this site.</returns>
+    private static async Task<Results<Ok<SourceCrawlersResponse>, NotFound, ProblemHttpResult>> SourceCrawlersAsync(
+        [AsParameters] SourceCrawlersParameters parameters,
+        ITenantScopeProvider scopes,
+        ISiteCatalog sites,
+        ITelemetryQueries telemetry,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        if (!RequestedWindow.TryResolve(
+                parameters.From,
+                parameters.To,
+                RequestedWindow.Longest,
+                clock,
+                out var range,
+                out var refusal))
+        {
+            return Unusable(refusal);
+        }
+
+        var scope = await scopes.ResolveAsync(parameters.SiteId, cancellationToken).ConfigureAwait(false);
+
+        if (scope is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var site = await sites.FindAsync(parameters.SiteId, cancellationToken).ConfigureAwait(false);
+
+        if (site is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var crawlers = await telemetry
+            .GetSiteSourceCrawlersAsync(scope, new SiteSourceCrawlersQuery(range, site.Domain), cancellationToken)
+            .ConfigureAwait(false);
+
+        return TypedResults.Ok(
+            new SourceCrawlersResponse(
+                range.From,
+                range.To,
+                [
+                    .. crawlers.Select(crawler => new SourceCrawlerRow(
+                        ReportedNames.Categories[crawler.Category],
+                        crawler.Crawler,
+                        crawler.Operator,
+                        crawler.Visitors,
+                        crawler.PageViews)),
                 ]));
     }
 
@@ -2389,6 +2469,22 @@ internal readonly record struct SourcesParameters(
     [FromQuery] int? Limit,
     [FromQuery] int? Offset,
     [FromQuery] string? Only);
+
+/// <summary>
+/// What the endpoint listing the crawlers among a website's visitors reads from the path and the
+/// query string.
+/// </summary>
+/// <remarks>
+/// No population and no slice: the crawlers are only ever counted among everybody, and the list is
+/// bounded by the catalogue of names rather than by the traffic.
+/// </remarks>
+/// <param name="SiteId">The site to read.</param>
+/// <param name="From">Inclusive start of the window. Defaults to a week before the end.</param>
+/// <param name="To">Exclusive end of the window. Defaults to now.</param>
+internal readonly record struct SourceCrawlersParameters(
+    Guid SiteId,
+    [FromQuery] DateTimeOffset? From,
+    [FromQuery] DateTimeOffset? To);
 
 /// <summary>
 /// What the software endpoint reads from the path and the query string.

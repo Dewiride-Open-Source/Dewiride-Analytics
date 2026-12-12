@@ -990,7 +990,7 @@ describe('a visitor somebody has opened', () => {
     expect(row.queryByText(/Example Networks/)).not.toBeInTheDocument();
   });
 
-  it('names nothing on the row of a visitor that only claimed a name', async () => {
+  it('names a visitor that only claimed a name as not confirmed, and never its company', async () => {
     engineReading([
       reading([
         visitor({
@@ -1013,9 +1013,10 @@ describe('a visitor somebody has opened', () => {
 
     await screen.findByRole('heading', { name: "Who's here" });
 
-    expect(
-      within(container.querySelector('details summary')!).queryByText('GPTBot'),
-    ).not.toBeInTheDocument();
+    const row = container.querySelector('details summary')!;
+
+    expect(row).toHaveTextContent('GPTBot · not confirmed');
+    expect(row).not.toHaveTextContent('OpenAI');
   });
 
   it('shows no evidence for a visitor nothing has been said about', async () => {

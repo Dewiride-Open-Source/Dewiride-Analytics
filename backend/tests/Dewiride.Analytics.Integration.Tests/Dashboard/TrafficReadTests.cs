@@ -182,7 +182,8 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     /// A crawler arrives naming nowhere, so counted by its arrival it would sit with the people who
     /// typed the address in. Asked about everybody, the crawlers are a row of their own instead —
     /// confirmed or not, and whatever address one of them named — while a visitor the engine judged
-    /// anything else is counted by where it arrived from, as before.
+    /// anything else is counted by where it arrived from, as before. The row opens to the same
+    /// crawlers by what each was and the name it went by.
     /// </summary>
     [Fact]
     public async Task A_Member_Sees_Crawlers_Apart_From_Visitors_Who_Came_Straight_In()
@@ -233,6 +234,23 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
             var people = await ReadSourcesAsync(browser, site.Id, "grouping=kind&only=people");
 
             people.Sources.Should().NotContain(source => source.Crawlers);
+
+            // The row opens to the same three visitors by name: a company only beside the visits it
+            // confirmed, and the name a pretender gave without one.
+            var named = await browser.GetAsync($"/api/sites/{site.Id}/sources/crawlers");
+
+            named.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var crawlers = await named.Content.ReadFromJsonAsync<SourceCrawlersResponse>(Cancellation.Token);
+
+            crawlers.Should().NotBeNull();
+            crawlers.Crawlers.Select(crawler => (crawler.Category, crawler.Crawler, crawler.Company, crawler.Visitors))
+                .Should().BeEquivalentTo(
+                [
+                    ("known-search-crawler", "Googlebot", "Google", 1L),
+                    ("known-ai-crawler", "GPTBot", "OpenAI", 1L),
+                    ("suspected-ai-crawler", "ClaudeBot", string.Empty, 1L),
+                ]);
         }
     }
 
@@ -451,6 +469,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("visits/facets")]
     [InlineData("campaigns")]
     [InlineData("traffic/ai-crawlers")]
+    [InlineData("sources/crawlers")]
     public async Task A_Site_Somebody_Has_No_Role_On_Is_Answered_As_Though_It_Did_Not_Exist(string screen)
     {
         var mine = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -474,6 +493,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("visits/facets")]
     [InlineData("campaigns")]
     [InlineData("traffic/ai-crawlers")]
+    [InlineData("sources/crawlers")]
     public async Task Nobody_Signed_In_Is_Refused(string screen)
     {
         var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());

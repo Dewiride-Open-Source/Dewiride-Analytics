@@ -443,7 +443,9 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
 - **Done** · Where visitors came from: overall by the way they arrived, and by the site that sent
   them; a site opens to the addresses it sent them from, a shared page among them. Only Google's
   own search pages count as Google search — Google Classroom and Google's other services no longer
-  do. Crawlers are a row of their own rather than visitors who came straight here.
+  do. Crawlers are a row of their own rather than visitors who came straight here, and it opens to
+  each crawler by name, grouped by kind; a name nothing confirmed is marked not confirmed, here and
+  on Live and the visit list, and its company is never named.
 - **Not started** · Single figures: automated visits, unknown visits, automated page views,
   crawler fetches, content reads.
 - **Not started** · Human Traffic Score — the share of judged visits that were people, with its
@@ -571,8 +573,8 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
   reverse-name check.
 - **Done** · A crawler confirmed by the name its address answers to stays confirmed when history is
   judged again under improved rules, long after its address has been deleted.
-- **Done** · Confirmed name on the visit row and on Live, with the company that runs it
-  ("GPTBot · OpenAI"); an unconfirmed name marked as a claim.
+- **Done** · A crawler's name on the visit row and on Live: a confirmed one with the company that
+  runs it ("GPTBot · OpenAI"), one nothing confirmed by its name alone, marked not confirmed.
 - **Not started** · Link checkers.
 - **Not started** · Security tools by name.
 - **Not started** · Internet Archive and other archive crawlers.

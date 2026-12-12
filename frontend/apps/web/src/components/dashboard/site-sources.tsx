@@ -2,7 +2,7 @@
 
 import { Share2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useId, useState } from 'react';
+import { type ReactNode, useCallback, useId, useState } from 'react';
 import { Ring } from '@/components/charts/ring';
 import {
   ListEmpty,
@@ -13,14 +13,22 @@ import {
   SplitList,
   SplitRow,
 } from '@/components/dashboard/ranked-list';
+import { CrawlerWords } from '@/components/dashboard/verdict-badge';
 import { Card } from '@/components/ui/card';
 import { FailureNotice } from '@/components/ui/failure-notice';
 import type { Population } from '@/lib/analytics/people-only';
 import type { AnalyticsWindow } from '@/lib/analytics/period';
-import type { SiteSource, SourceKind, SourceListing } from '@/lib/api/schemas';
+import { listedAs } from '@/lib/analytics/verdicts';
+import type {
+  CrawlerCategory,
+  SiteSource,
+  SourceCrawler,
+  SourceKind,
+  SourceListing,
+} from '@/lib/api/schemas';
 import type { ChartPalette } from '@/lib/charts/palette';
 import { type SlicePaint, softened } from '@/lib/charts/ring';
-import { useSourceAddresses, useSources } from '@/lib/queries/sites';
+import { useSourceAddresses, useSourceCrawlers, useSources } from '@/lib/queries/sites';
 
 interface SiteSourcesProps {
   readonly siteId: string;
@@ -90,7 +98,12 @@ export function SiteSources({ siteId, window, population }: SiteSourcesProps) {
       </header>
 
       {grouping === 'kind' ? (
-        <SourceKinds sources={sources.data.sources} visitors={sources.data.visitors} />
+        <SourceKinds
+          sources={sources.data.sources}
+          visitors={sources.data.visitors}
+          siteId={siteId}
+          window={window}
+        />
       ) : (
         <ul className="flex flex-col gap-0.5">
           {sources.data.sources.map((source) => (
@@ -99,7 +112,7 @@ export function SiteSources({ siteId, window, population }: SiteSourcesProps) {
               source={source}
               visitors={sources.data.visitors}
               mostVisitors={sources.data.mostVisitors}
-              besideOpeners={sources.data.sources.some(opensToAddresses)}
+              besideOpeners={sources.data.sources.some(opens)}
               siteId={siteId}
               window={window}
               population={population}
@@ -136,6 +149,8 @@ export function SiteSources({ siteId, window, population }: SiteSourcesProps) {
 interface SourceKindsProps {
   readonly sources: readonly SiteSource[];
   readonly visitors: number;
+  readonly siteId: string;
+  readonly window: AnalyticsWindow;
 }
 
 /**
@@ -146,9 +161,10 @@ interface SourceKindsProps {
  * proportion between the ways, not which of four is in front.
  *
  * The engine’s word for a kind is a wire format rather than something to put in front of a reader,
- * so it is looked up in the message catalogue and shown in the reader’s own language.
+ * so it is looked up in the message catalogue and shown in the reader’s own language. The row of
+ * crawlers opens to who they were, as it does on the list of sites.
  */
-function SourceKinds({ sources, visitors }: SourceKindsProps) {
+function SourceKinds({ sources, visitors, siteId, window }: SourceKindsProps) {
   const t = useTranslations('dashboard.sources');
   const kinds = useTranslations('dashboard.sources.kind');
 
@@ -177,17 +193,58 @@ function SourceKinds({ sources, visitors }: SourceKindsProps) {
         const slice = sliceOf(source);
 
         return (
-          <SplitRow
+          <KindRow
             key={keyOf(source)}
+            source={source}
             fill={SOURCE_PAINTS[slice].fill}
-            name={<span className="text-sm text-foreground">{named(slice)}</span>}
-            detail={<Counts source={source} />}
-            part={source.visitors}
-            whole={visitors}
+            name={named(slice)}
+            visitors={visitors}
+            // Only the row of crawlers opens here: a kind holds addresses, but never opens to them.
+            besideOpeners={sources.some((part) => part.crawlers)}
+            siteId={siteId}
+            window={window}
           />
         );
       })}
     </SplitList>
+  );
+}
+
+interface KindRowProps {
+  readonly source: SiteSource;
+  /** The colour the kind is drawn in on the ring, as a class. */
+  readonly fill: string;
+  /** What the kind is called, already in the reader's language. */
+  readonly name: string;
+  /** Visitors across the whole period, which the row's share is taken against. */
+  readonly visitors: number;
+  /** Whether any row on screen opens, so this one lines its dot up with theirs. */
+  readonly besideOpeners: boolean;
+  readonly siteId: string;
+  readonly window: AnalyticsWindow;
+}
+
+/** One way of arriving, and for the crawlers, who they were. */
+function KindRow({ source, fill, name, visitors, besideOpeners, siteId, window }: KindRowProps) {
+  const [open, setOpen] = useState(false);
+  const held = useId();
+
+  return (
+    <SplitRow
+      fill={fill}
+      name={<span className="text-sm text-foreground">{name}</span>}
+      detail={<Counts source={source} />}
+      part={source.visitors}
+      whole={visitors}
+      opens={source.crawlers ? { open, controls: held, onToggle: () => setOpen(!open) } : undefined}
+      besideOpeners={besideOpeners}
+    >
+      {source.crawlers ? (
+        <Opened id={held} open={open}>
+          <SourceCrawlers siteId={siteId} window={window} />
+        </Opened>
+      ) : null}
+    </SplitRow>
   );
 }
 
@@ -209,8 +266,8 @@ interface SiteRowProps {
  *
  * A site whose visitors all came from one address names it beneath, when the address is not its
  * name already: Google Classroom is a page at classroom.google.com, and saying so costs a line
- * rather than a click. A site with several opens to them, and they are only asked for then, since
- * most rows are never opened.
+ * rather than a click. A site with several opens to them, and the row of crawlers opens to who they
+ * were; either is only asked for then, since most rows are never opened.
  */
 function SiteRow({
   source,
@@ -223,7 +280,6 @@ function SiteRow({
 }: SiteRowProps) {
   const [open, setOpen] = useState(false);
   const held = useId();
-  const opens = opensToAddresses(source);
 
   return (
     <RankedRow
@@ -233,12 +289,14 @@ function SiteRow({
       part={source.visitors}
       whole={visitors}
       most={mostVisitors}
-      opens={opens ? { open, controls: held, onToggle: () => setOpen(!open) } : undefined}
+      opens={opens(source) ? { open, controls: held, onToggle: () => setOpen(!open) } : undefined}
       besideOpeners={besideOpeners}
     >
-      {opens ? (
-        <div id={held} hidden={!open} className="ms-4 mt-1 mb-2 border-s border-border ps-3">
-          {open && (
+      {opens(source) ? (
+        <Opened id={held} open={open}>
+          {source.crawlers ? (
+            <SourceCrawlers siteId={siteId} window={window} />
+          ) : (
             <SiteAddresses
               site={source.site}
               siteId={siteId}
@@ -246,9 +304,26 @@ function SiteRow({
               population={population}
             />
           )}
-        </div>
+        </Opened>
       ) : null}
     </RankedRow>
+  );
+}
+
+interface OpenedProps {
+  /** What the row that opens it says it controls. */
+  readonly id: string;
+  readonly open: boolean;
+  /** What it holds, which is only put on the page — and so only asked for — once it is open. */
+  readonly children: ReactNode;
+}
+
+/** What a row opens to, set in beneath it. Present while closed, so the row can name it. */
+function Opened({ id, open, children }: OpenedProps) {
+  return (
+    <div id={id} hidden={!open} className="ms-4 mt-1 mb-2 border-s border-border ps-3">
+      {open && children}
+    </div>
   );
 }
 
@@ -367,13 +442,143 @@ function AddressName({ address }: { readonly address: string }) {
   );
 }
 
+interface SourceCrawlersProps {
+  readonly siteId: string;
+  readonly window: AnalyticsWindow;
+}
+
+/**
+ * Who the crawlers on a period's list of sources were, under the kind of crawler each was judged to
+ * be.
+ *
+ * The kinds come in one order whatever their sizes, so somebody looking for one finds it in the same
+ * place every time, and a crawler that only says it is an AI one sits beside the confirmed AI
+ * crawlers and apart from them. Each share is of the crawlers' own visitors, as the addresses inside
+ * a site are of the site's, and every bar is drawn against the busiest crawler of any kind.
+ */
+function SourceCrawlers({ siteId, window }: SourceCrawlersProps) {
+  const t = useTranslations('dashboard.sources');
+  const crawlers = useSourceCrawlers(siteId, window);
+
+  if (crawlers.isError) {
+    return <FailureNotice error={crawlers.error} className="my-2" />;
+  }
+
+  if (crawlers.isPending) {
+    return <div className="my-1 h-20 animate-pulse rounded-md bg-surface-muted" />;
+  }
+
+  const rows = crawlers.data.crawlers;
+
+  if (rows.length === 0) {
+    return <p className="px-2.5 py-2 text-sm text-foreground-muted">{t('noCrawlers')}</p>;
+  }
+
+  const visitors = visitorsOf(rows);
+  const most = Math.max(...rows.map((row) => row.visitors));
+
+  return (
+    <div className="flex flex-col gap-3">
+      {CRAWLER_KINDS.map((category) => {
+        const kind = rows.filter((row) => row.category === category);
+
+        return kind.length === 0 ? null : (
+          <CrawlerKind
+            key={category}
+            category={category}
+            crawlers={kind}
+            visitors={visitors}
+            most={most}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+interface CrawlerKindProps {
+  readonly category: CrawlerCategory;
+  /** The crawlers judged to be of this kind, busiest first. */
+  readonly crawlers: readonly SourceCrawler[];
+  /** Visitors who were crawlers of any kind, which each row's share is taken against. */
+  readonly visitors: number;
+  /** Visitors from the busiest crawler of any kind, which each row's bar is drawn against. */
+  readonly most: number;
+}
+
+/** The crawlers judged to be one kind of crawler, under the kind's name and how many they were. */
+function CrawlerKind({ category, crawlers, visitors, most }: CrawlerKindProps) {
+  const t = useTranslations('dashboard.sources');
+  const heading = useId();
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-baseline justify-between gap-3 px-2.5">
+        <h3 id={heading} className="text-xs font-medium text-foreground-muted">
+          {t(`crawlerKind.${category}`)}
+        </h3>
+        <span className="text-xs text-foreground-muted tabular-nums">
+          {t('visitors', { count: visitorsOf(crawlers) })}
+        </span>
+      </div>
+      <ul aria-labelledby={heading} className="flex flex-col gap-0.5">
+        {crawlers.map((crawler) => (
+          <RankedRow
+            key={`${crawler.crawler}:${crawler.company}`}
+            name={<CrawlerListed crawler={crawler} />}
+            detail={<Counts source={crawler} />}
+            part={crawler.visitors}
+            whole={visitors}
+            most={most}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * One crawler on the list, as Live and the list of visits name it. One that gave no name this
+ * product knows is said to be that rather than left blank: the row still stands for visitors.
+ */
+function CrawlerListed({ crawler }: { readonly crawler: SourceCrawler }) {
+  const t = useTranslations('dashboard.sources');
+  const name = listedAs(crawler.crawler, crawler.company);
+
+  return name === null ? (
+    <span className="text-foreground-muted">{t('nameless')}</span>
+  ) : (
+    <CrawlerWords name={name} />
+  );
+}
+
+/**
+ * The kinds of crawler a list of them is divided into, in the order they are shown: the confirmed
+ * kinds first, then the crawlers that only said they were AI ones, then every other crawler.
+ */
+const CRAWLER_KINDS: readonly CrawlerCategory[] = [
+  'known-search-crawler',
+  'known-ai-crawler',
+  'suspected-ai-crawler',
+  'generic-web-crawler',
+];
+
+function visitorsOf(crawlers: readonly SourceCrawler[]): number {
+  return crawlers.reduce((sum, crawler) => sum + crawler.visitors, 0);
+}
+
 /** Whether a site sent its visitors from more than one address, and so opens to them. */
 function opensToAddresses(source: SiteSource): boolean {
   return source.addresses > 1;
 }
 
+/** Whether a row opens: to the addresses a site sent its visitors from, or to who the crawlers were. */
+function opens(source: SiteSource): boolean {
+  return source.crawlers || opensToAddresses(source);
+}
+
 /** How many visitors a row stands for, and how much they read. */
-function Counts({ source }: { readonly source: SiteSource }) {
+function Counts({ source }: { readonly source: Pick<SiteSource, 'visitors' | 'pageViews'> }) {
   const t = useTranslations('dashboard.sources');
 
   return (

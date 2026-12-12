@@ -811,6 +811,7 @@ public static class AnalyticsSqlCompiler
         ArgumentNullException.ThrowIfNull(query);
 
         return CompileFromActivity(scope, query)
+            ?? CompileAboutSources(scope, query)
             ?? CompileFromReadings(scope, query)
             ?? CompileFromVisits(scope, query)
             ?? CompileFromVerdicts(scope, query)
@@ -820,6 +821,25 @@ public static class AnalyticsSqlCompiler
             ?? CompileAboutPages(scope, query)
             ?? throw new NotSupportedException($"No statement is defined for {query.GetType().Name}.");
     }
+
+    /// <summary>
+    /// Compiles a question about where a window's visitors came from, or nothing where it is not one.
+    /// </summary>
+    /// <param name="scope">The authorisation decision the statement is bound to.</param>
+    /// <param name="query">The question.</param>
+    /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
+    /// <remarks>
+    /// Read from activity as the other lists of a window's audience are, and kept together because the
+    /// list of the crawlers among them is read from the same selections as the list of sources, so the
+    /// one adds up to the row of the other it opens from.
+    /// </remarks>
+    private static CompiledStatement? CompileAboutSources(TenantScope scope, AnalyticsQuery query) =>
+        query switch
+        {
+            SiteSourcesQuery sources => CompileSiteSources(scope, sources),
+            SiteSourceCrawlersQuery crawlers => CompileSiteSourceCrawlers(scope, crawlers),
+            _ => null,
+        };
 
     /// <summary>
     /// Compiles a question about what was kept of a website's months, or nothing where it is not one.
@@ -1310,7 +1330,6 @@ public static class AnalyticsSqlCompiler
             SitePagesQuery pages => CompileSitePages(scope, pages),
             SiteActionsQuery actions => CompileSiteActions(scope, actions),
             SiteLocationsQuery places => CompileSiteLocations(scope, places),
-            SiteSourcesQuery sources => CompileSiteSources(scope, sources),
             SiteDeviceKindsQuery devices => CompileSiteDeviceKinds(scope, devices),
             SiteSoftwareQuery software => CompileSiteSoftware(scope, software),
             _ => null,
@@ -3207,41 +3226,12 @@ public static class AnalyticsSqlCompiler
     /// <returns>The statement.</returns>
     private static CompiledStatement CompileSiteSources(TenantScope scope, SiteSourcesQuery query)
     {
-        var source = SourceExpressions[query.Grouping];
-        var sendingSite = SourceSiteExpressions[query.Grouping];
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
         var crawlers = JudgedCrawlers.Among(query.Population);
         var narrowing = query.Within is null ? string.Empty : WithinOneSource;
 
         var sql = $$"""
             WITH
-                {{SendingSites.Of(SendingSites.ThePeriod, "event_id", "kind", "surface", "path", "visitor_key", "correlation_id", "server_ts")}},
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}{{crawlers.Following}},
-                sourced AS
-                (
-                    SELECT
-                        visitor_key,
-                        {{crawlers.Test}} AS crawler,
-                        argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled,
-                        if(crawler = 1, '', tupleElement(settled, 1)) AS source,
-                        if(crawler = 1, '', tupleElement(settled, 2)) AS site,
-                        if(crawler = 1, '', tupleElement(settled, 3)) AS address,
-                        toInt64(sum(page_views)) AS page_views
-                    FROM
-                    (
-                        SELECT
-                            visitor_key,
-                            path,
-                            argMinIf(({{source}}, {{sendingSite}}, {{SendingAddress}}), (server_ts, event_id), sending_host != '') AS sent,
-                            minIf((server_ts, event_id), sending_host != '') AS sent_at,
-                            {{ReconciledEvents.DeliveredPageViews(16)}}
-                        FROM {{kept.Source}}
-                        WHERE visitor_key != ''
-                        GROUP BY visitor_key, path
-                    )
-                    GROUP BY visitor_key
-                    HAVING {{ReconciledEvents.OpenedAPage}}
-                )
+                {{SourcedVisitors(query.Grouping, query.Population, crawlers)}}
             SELECT
                 source,
                 site,
@@ -3281,6 +3271,103 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. crawlers.Parameters,
+            ]);
+    }
+
+    /// <summary>
+    /// The selections a list of sources is read from, ending in <c>sourced</c>: one row per visitor
+    /// who opened a page in the window, with where they came from settled, whether they were a
+    /// crawler, and how many pages they opened.
+    /// </summary>
+    /// <remarks>
+    /// Shared by every list of sources and by the list of the crawlers among them, so the crawlers
+    /// named on that list are exactly the visitors the row of crawlers counted.
+    /// </remarks>
+    /// <param name="grouping">What a source is on the list being read.</param>
+    /// <param name="population">Who the list is about.</param>
+    /// <param name="crawlers">How crawlers are picked out for that population.</param>
+    /// <returns>The selections, written to follow <c>WITH</c> and to be followed by a statement.</returns>
+    private static string SourcedVisitors(SourceGrouping grouping, Population population, JudgedCrawlers.Picked crawlers)
+    {
+        var source = SourceExpressions[grouping];
+        var sendingSite = SourceSiteExpressions[grouping];
+        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+
+        return $$"""
+            {{SendingSites.Of(SendingSites.ThePeriod, "event_id", "kind", "surface", "path", "visitor_key", "correlation_id", "server_ts")}},
+                {{ReconciledEvents.Reconciliation}}{{kept.Following}}{{crawlers.Following}},
+                sourced AS
+                (
+                    SELECT
+                        visitor_key,
+                        {{crawlers.Test}} AS crawler,
+                        argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled,
+                        if(crawler = 1, '', tupleElement(settled, 1)) AS source,
+                        if(crawler = 1, '', tupleElement(settled, 2)) AS site,
+                        if(crawler = 1, '', tupleElement(settled, 3)) AS address,
+                        toInt64(sum(page_views)) AS page_views
+                    FROM
+                    (
+                        SELECT
+                            visitor_key,
+                            path,
+                            argMinIf(({{source}}, {{sendingSite}}, {{SendingAddress}}), (server_ts, event_id), sending_host != '') AS sent,
+                            minIf((server_ts, event_id), sending_host != '') AS sent_at,
+                            {{ReconciledEvents.DeliveredPageViews(16)}}
+                        FROM {{kept.Source}}
+                        WHERE visitor_key != ''
+                        GROUP BY visitor_key, path
+                    )
+                    GROUP BY visitor_key
+                    HAVING {{ReconciledEvents.OpenedAPage}}
+                )
+            """;
+    }
+
+    /// <summary>
+    /// Counts the crawlers among a window's visitors, by their verdict, the name each went by and the
+    /// company that confirmed it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The visitors the row of crawlers on a list of sources counts, read from the same selections,
+    /// so the rows here add up to that row whichever list it was on — see
+    /// <see cref="JudgedCrawlers.Named"/> for how each visitor is named. A list kept to people has no
+    /// such row, so there is nothing to ask about them.
+    /// </para>
+    /// <para>
+    /// Unpaged, and deliberately: a name is one of the catalogue's and a company one the catalogue
+    /// can confirm, so the list is bounded by the catalogue rather than by the traffic.
+    /// </para>
+    /// </remarks>
+    /// <param name="scope">The authorisation decision the statement is bound to.</param>
+    /// <param name="query">The question.</param>
+    /// <returns>The statement.</returns>
+    private static CompiledStatement CompileSiteSourceCrawlers(TenantScope scope, SiteSourceCrawlersQuery query)
+    {
+        var crawlers = JudgedCrawlers.Named();
+
+        var sql = $$"""
+            WITH
+                {{SourcedVisitors(SourceGrouping.Kind, Population.Everybody, crawlers)}}
+            SELECT
+                toString(crawled.category) AS category,
+                crawled.crawler_name AS crawler_name,
+                crawled.crawler_operator AS crawler_operator,
+                toInt64(count()) AS visitors,
+                toInt64(sum(sourced.page_views)) AS page_views
+            FROM sourced
+            INNER JOIN crawled ON sourced.visitor_key = crawled.visitor_key
+            GROUP BY category, crawler_name, crawler_operator
+            ORDER BY visitors DESC, category, crawler_name, crawler_operator
+            """;
+
+        return new CompiledStatement(
+            sql,
+            [
+                .. WindowParameters(scope, query.Range),
+                .. SendingSites.Parameters(query.SiteDomain),
                 .. crawlers.Parameters,
             ]);
     }

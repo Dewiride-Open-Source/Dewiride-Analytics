@@ -898,6 +898,14 @@ public sealed partial class AnalyticsSqlCompilerTests
     }
 
     [Fact]
+    public void Site_Source_Crawlers()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteSourceCrawlersQuery(Window(), "example.com"));
+
+        Snapshot.Matches(CompiledStatementReport.Render(statement));
+    }
+
+    [Fact]
     public void Site_Devices()
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteDeviceKindsQuery(Window()));
@@ -1366,6 +1374,46 @@ public sealed partial class AnalyticsSqlCompilerTests
         statement.Sql.Should().Contain("0 AS crawler,");
         statement.Parameters.Should().NotContain(parameter => parameter.Name == "crawler_categories");
         statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "longest_visit_seconds");
+    }
+
+    /// <summary>
+    /// The crawlers the row of crawlers opens to are the visitors it counted: the same selections,
+    /// joined to the crawlers picked out of them, so the names add up to the row.
+    /// </summary>
+    [Fact]
+    public void The_Crawler_List_Names_The_Visitors_The_Row_Of_Crawlers_Counted()
+    {
+        var crawlers = AnalyticsSqlCompiler.Compile(Scope(), new SiteSourceCrawlersQuery(Window(), "example.com"));
+        var sources = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Kind, "example.com", 10));
+
+        var sourced = sources.Sql[..sources.Sql.IndexOf("\nSELECT\n    source,", StringComparison.Ordinal)];
+
+        crawlers.Sql.Should().Contain(sourced[sourced.IndexOf("    sourced AS", StringComparison.Ordinal)..]);
+        crawlers.Sql.Should().Contain("INNER JOIN crawled ON sourced.visitor_key = crawled.visitor_key");
+        crawlers.Parameters.Should().ContainSingle(parameter => parameter.Name == "crawler_categories")
+            .Which.Value.Should().BeEquivalentTo(CrawlerVerdicts, options => options.WithStrictOrdering());
+    }
+
+    /// <summary>
+    /// A crawler's name and company are read from the reasons its verdict carries, by codes bound as
+    /// values — the company from a confirmation alone, so a name nothing confirmed has none.
+    /// </summary>
+    [Fact]
+    public void The_Crawler_List_Reads_A_Company_From_A_Confirmation_Alone()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteSourceCrawlersQuery(Window(), "example.com"));
+
+        statement.Sql.Should().Contain(
+            "signal_parameters[indexOf(signal_codes, {confirmed_code:String})]['operator']");
+        statement.Sql.Should().Contain(
+            "signal_parameters[indexOf(signal_codes, {declared_code:String})]['token']");
+        statement.Sql.Should().NotContain("{declared_code:String})]['operator']");
+        statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "confirmed_code")
+            .Which.Value.Should().Be("identity.confirmed_crawler");
+        statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "declared_code")
+            .Which.Value.Should().Be("identity.declared_crawler");
     }
 
     /// <summary>

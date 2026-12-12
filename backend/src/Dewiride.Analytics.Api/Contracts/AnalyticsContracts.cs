@@ -224,6 +224,45 @@ public sealed record SourceRow(
     bool Crawlers);
 
 /// <summary>
+/// What the row of crawlers on a list of where a website's visitors came from is made of, busiest
+/// first.
+/// </summary>
+/// <param name="From">Inclusive start of the window.</param>
+/// <param name="To">Exclusive end of the window.</param>
+/// <param name="Crawlers">
+/// One row per verdict, crawler name and confirming company. Together they are the visitors the
+/// row of crawlers counted over the same window.
+/// </param>
+public sealed record SourceCrawlersResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    IReadOnlyList<SourceCrawlerRow> Crawlers);
+
+/// <summary>
+/// The crawlers of one kind that went by one name.
+/// </summary>
+/// <param name="Category">
+/// What the engine concluded they were: <c>known-search-crawler</c>, <c>known-ai-crawler</c>,
+/// <c>suspected-ai-crawler</c> or <c>generic-web-crawler</c>.
+/// </param>
+/// <param name="Crawler">
+/// The name they gave, as this product's catalogue spells it, or empty where they gave none it
+/// knows. Never text a visitor wrote.
+/// </param>
+/// <param name="Company">
+/// The company that confirmed them as its own crawlers, or empty where nothing did — so a name a
+/// visitor can claim is never paired with a company it did not come from.
+/// </param>
+/// <param name="Visitors">How many visitors.</param>
+/// <param name="PageViews">How many pages they opened.</param>
+public sealed record SourceCrawlerRow(
+    string Category,
+    string Crawler,
+    string Company,
+    long Visitors,
+    long PageViews);
+
+/// <summary>
 /// How much of a website's audience was on each kind of device over a window.
 /// </summary>
 /// <remarks>

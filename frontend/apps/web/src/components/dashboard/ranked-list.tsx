@@ -210,9 +210,10 @@ export function SplitList({ ring, children }: SplitListProps) {
     // Measured against the card rather than against the screen. Two of these cards sit side by
     // side on a wide window and are narrower there than the same card is on a tablet, so a rule
     // written against the window would put the ring beside the list exactly where there is least
-    // room for it.
+    // room for it. Beside the list, the ring is centred on it until a part is opened, and then
+    // stays level with the parts it draws rather than drifting down beside what the part opened to.
     <div className="@container">
-      <div className="flex flex-col gap-5 @2xl:flex-row @2xl:items-center @2xl:gap-6">
+      <div className="flex flex-col gap-5 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:has-[[aria-expanded=true]]:items-start">
         <div className="flex shrink-0 flex-col items-center gap-3">{ring}</div>
         <ul className="flex min-w-0 flex-1 flex-col">{children}</ul>
       </div>
@@ -236,6 +237,18 @@ interface SplitRowProps {
   readonly part: number;
   /** Everything the part is measured against. */
   readonly whole: number;
+  /**
+   * Where the part holds more than its own line: the row becomes the control that shows and hides
+   * it, and what it holds is passed as its children.
+   */
+  readonly opens?: RankedRowOpening;
+  /**
+   * Whether rows beside it open. One that does not keeps the arrow's room, so every dot on the list
+   * sits in one place.
+   */
+  readonly besideOpeners?: boolean;
+  /** What the part opens to, set beneath it. */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -244,12 +257,25 @@ interface SplitRowProps {
  * A row is stacked on a phone and one line from a tablet up. Left to wrap on its own, the share
  * drops onto a line of its own against the left edge, which reads as a mistake rather than as the
  * same figure every row above it lines up on.
+ *
+ * A part that opens is a button across the whole row, as a ranked row is, and says whether it is
+ * open to anybody who cannot see the arrow turn.
  */
-export function SplitRow({ fill, name, detail, part, whole }: SplitRowProps) {
+export function SplitRow({
+  fill,
+  name,
+  detail,
+  part,
+  whole,
+  opens,
+  besideOpeners = false,
+  children,
+}: SplitRowProps) {
   const format = useFormatter();
+  const arrow = opens !== undefined || besideOpeners ? <OpeningArrow open={opens?.open} /> : null;
 
-  return (
-    <li className="flex flex-col gap-1 border-t border-border py-2.5 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:gap-3">
+  const line = (
+    <>
       {/*
         A row marked with a colour keeps its dot against its name and lets the name wrap on its
         own; the dot landing on a line above the word it belongs to reads as a mistake. A row
@@ -257,22 +283,60 @@ export function SplitRow({ fill, name, detail, part, whole }: SplitRowProps) {
         those are two things rather than one.
       */}
       {fill === undefined ? (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-1">{name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-1">
+          {arrow}
+          {name}
+        </span>
       ) : (
         <span className="flex min-w-0 items-center gap-2 sm:flex-1">
+          {arrow}
           <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${fill}`} />
           {name}
         </span>
       )}
-      <span className="flex items-center justify-between gap-3 sm:justify-end">
+      {/* Stacked on a phone, the figures start where the name does rather than under the arrow. */}
+      <span
+        className={cn(
+          'flex items-center justify-between gap-3 sm:justify-end',
+          arrow === null ? null : 'ps-6 sm:ps-0',
+        )}
+      >
         <span className="text-sm text-foreground-muted tabular-nums">{detail}</span>
         <span className="w-12 shrink-0 text-right text-sm font-medium text-foreground tabular-nums">
           {writeShare(part, whole, format)}
         </span>
       </span>
+    </>
+  );
+
+  return (
+    <li className="border-t border-border py-2.5 first:border-t-0 first:pt-0">
+      {opens === undefined ? (
+        <div className={SPLIT_LAYOUT}>{line}</div>
+      ) : (
+        // Reaching a little past the row on either side, so the shade a pointer raises sits around
+        // the words rather than against them, without moving them from where every other row has them.
+        <button
+          type="button"
+          aria-expanded={opens.open}
+          aria-controls={opens.controls}
+          onClick={opens.onToggle}
+          className={cn(
+            SPLIT_LAYOUT,
+            '-mx-2 -my-1 w-[calc(100%+1rem)] rounded-md px-2 py-1 text-start transition-colors hover:bg-surface-muted/60',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong',
+          )}
+        >
+          {line}
+        </button>
+      )}
+      {children}
     </li>
   );
 }
+
+/** How a part's name and figures sit: stacked on a phone, one line from a tablet up. */
+const SPLIT_LAYOUT = 'flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3';
 
 interface RankedNavProps {
   /** What this steps through, for somebody who reaches it without seeing the list. */

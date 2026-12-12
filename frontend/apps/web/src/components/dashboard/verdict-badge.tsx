@@ -50,20 +50,36 @@ export function VerdictBadge({ category }: { readonly category: TrafficCategory 
 }
 
 /**
- * The confirmed crawler a row is, by the name people know it by and the company that runs it.
+ * The crawler a row is: by the name people know it by, and by the company that runs it once that
+ * company has confirmed it.
  *
  * Both where both are known, so a row says GPTBot and OpenAI rather than leaving the reader to know
- * whose GPTBot is; either alone where the other is missing.
+ * whose GPTBot is; either alone where the other is missing. A name nothing confirmed is said to be
+ * not confirmed, more quietly than the name itself, so it reads as what the crawler said rather than
+ * as what this product found.
  */
 export function CrawlerNamed({ name }: { readonly name: CrawlerName }) {
-  const t = useTranslations('verdicts.named');
-  const { crawler, operator } = name;
-
   return (
     <bdi className="text-xs font-medium text-foreground">
-      {crawler !== null && operator !== null
-        ? t('both', { crawler, operator })
-        : (crawler ?? operator)}
+      <CrawlerWords name={name} />
     </bdi>
   );
+}
+
+/** The words that name a crawler, for a row that sets its own type. */
+export function CrawlerWords({ name }: { readonly name: CrawlerName }) {
+  const t = useTranslations('verdicts.named');
+
+  if (!name.confirmed) {
+    return t.rich('claimed', {
+      crawler: name.crawler,
+      quiet: (words) => <span className="font-normal text-foreground-muted">{words}</span>,
+    });
+  }
+
+  const { crawler, operator } = name;
+
+  return crawler !== null && operator !== null
+    ? t('both', { crawler, operator })
+    : (crawler ?? operator);
 }

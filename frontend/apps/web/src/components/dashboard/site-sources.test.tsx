@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SiteSources } from '@/components/dashboard/site-sources';
 import type { Population } from '@/lib/analytics/people-only';
 import { softened } from '@/lib/charts/ring';
-import { type Engine, engineDoing, engineStopped, respondWith } from '@/test/engine';
 import { PALETTE, ringParts } from '@/test/drawing';
+import { type Engine, engineDoing, engineStopped, respondWith } from '@/test/engine';
 import { renderScreen } from '@/test/harness';
 
 /**
@@ -198,6 +198,44 @@ const CRAWLED_SITES = [
   },
 ];
 
+/**
+ * Who the crawlers of that period were, busiest first as the engine lists them, adding up to the
+ * row of crawlers. The busiest only said it was an AI crawler, so a list kept in order of size would
+ * put it ahead of every crawler that was confirmed.
+ */
+const CRAWLERS = [
+  {
+    category: 'suspected-ai-crawler',
+    crawler: 'meta-webindexer',
+    company: '',
+    visitors: 60,
+    pageViews: 90,
+  },
+  { category: 'generic-web-crawler', crawler: '', company: '', visitors: 30, pageViews: 31 },
+  {
+    category: 'known-search-crawler',
+    crawler: 'Baiduspider',
+    company: 'Baidu',
+    visitors: 25,
+    pageViews: 40,
+  },
+  {
+    category: 'known-search-crawler',
+    crawler: 'Googlebot',
+    company: 'Google',
+    visitors: 15,
+    pageViews: 2000,
+  },
+  {
+    category: 'known-ai-crawler',
+    crawler: 'GPTBot',
+    company: 'OpenAI',
+    visitors: 6,
+    pageViews: 30,
+  },
+  { category: 'generic-web-crawler', crawler: '', company: 'Google', visitors: 4, pageViews: 19 },
+];
+
 /** What each site with more than one address opens to. */
 const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
   Google: [
@@ -313,8 +351,13 @@ function engineWithAll(
   kinds: readonly unknown[],
   sites: readonly unknown[],
   addresses: Readonly<Record<string, readonly unknown[]>> = ADDRESSES,
+  crawlers: readonly unknown[] = CRAWLERS,
 ): Engine {
   return engineDoing(async (path) => {
+    if (asksForCrawlers(path)) {
+      return respondWith(200, { from: FROM, to: TO, crawlers });
+    }
+
     const asked = askedIn(path);
     const grouping = asked.get('grouping') ?? 'kind';
     const offset = Number(asked.get('offset') ?? 0);
@@ -346,6 +389,11 @@ function listFor(
   }
 
   return grouping === 'site' ? sites : kinds;
+}
+
+/** Whether a question is about who the crawlers were, rather than a list of sources. */
+function asksForCrawlers(path: string): boolean {
+  return path.slice(0, path.indexOf('?')).endsWith('/sources/crawlers');
 }
 
 function show(population: Population = 'everybody') {
@@ -643,15 +691,14 @@ describe('where a website’s visitors come from', () => {
     ]);
   });
 
-  /** Nothing sent them, so there is no address a crawler's row could open to. */
-  it('names the crawlers among the sites, as a row that does not open', async () => {
+  it('names the crawlers among the sites, apart from the visitors who came straight here', async () => {
     engineWithAll(CRAWLED, CRAWLED_SITES);
 
     await showingSites();
 
     expect(await screen.findByText('Crawlers')).toBeInTheDocument();
     expect(screen.getByText('Came straight here')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Crawlers/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Came straight here/ })).not.toBeInTheDocument();
   });
 
   /**
@@ -925,6 +972,180 @@ describe('opening a site to the addresses it sent visitors from', () => {
       'Overall',
       'Sites',
     ]);
+  });
+});
+
+describe('opening the row of crawlers to who they were', () => {
+  /** The headings the opened row is divided under, in the order they are shown. */
+  function kindsShown(): string[] {
+    return screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent ?? '');
+  }
+
+  it('asks who the crawlers were only once somebody opens their row', async () => {
+    const engine = engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    await showingSites();
+    await opener(/^Crawlers/);
+
+    expect(engine.all().some((sent) => asksForCrawlers(sent.path))).toBe(false);
+
+    await userEvent.click(await opener(/^Crawlers/));
+
+    expect(await screen.findByText('Baiduspider · Baidu')).toBeInTheDocument();
+    expect(engine.all().filter((sent) => asksForCrawlers(sent.path))).toHaveLength(1);
+  });
+
+  it('opens from the overall view as well as from the sites, and closes again', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+
+    const crawlers = await opener(/^Crawlers/);
+
+    await userEvent.click(crawlers);
+
+    expect(crawlers).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('list', { name: 'Search engine crawlers' })).toBeInTheDocument();
+    expect(document.getElementById(crawlers.getAttribute('aria-controls') ?? '')).not.toBeNull();
+
+    await userEvent.click(crawlers);
+
+    expect(crawlers).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: 'Search engine crawlers' })).not.toBeInTheDocument();
+  });
+
+  /** Only the row of crawlers has anything to open to among the ways of arriving. */
+  it('opens no other way of arriving', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+
+    await opener(/^Crawlers/);
+
+    expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(1);
+  });
+
+  /**
+   * Somebody looking for one kind finds it in the same place every time, and a crawler that only
+   * says it is an AI one is never ahead of the ones that were confirmed, however many there were.
+   */
+  it('divides the crawlers into kinds, in one order whatever their sizes', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    await screen.findByRole('list', { name: 'Search engine crawlers' });
+
+    expect(kindsShown()).toStrictEqual([
+      'Search engine crawlers',
+      'AI crawlers',
+      "Say they're AI crawlers",
+      'Other crawlers',
+    ]);
+  });
+
+  it('says how many visitors each kind of crawler was', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    const heading = await screen.findByRole('heading', { name: 'Search engine crawlers' });
+
+    expect(heading.parentElement).toHaveTextContent('Search engine crawlers40 visitors');
+  });
+
+  it('names a confirmed crawler with the company that runs it', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    const search = await screen.findByRole('list', { name: 'Search engine crawlers' });
+
+    expect(within(search).getByText('Baiduspider · Baidu')).toBeInTheDocument();
+    expect(within(search).getByText('Googlebot · Google')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'AI crawlers' })).getByText('GPTBot · OpenAI'),
+    ).toBeInTheDocument();
+  });
+
+  /** The name it gave is shown as what it said, beside its own kind and apart from the confirmed ones. */
+  it('names a crawler nothing confirmed as not confirmed', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    const claimed = await screen.findByRole('list', { name: "Say they're AI crawlers" });
+
+    expect(claimed).toHaveTextContent('meta-webindexer · not confirmed');
+    expect(within(claimed).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('names a confirmed crawler that gave no name by its company alone', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    const others = await screen.findByRole('list', { name: 'Other crawlers' });
+
+    expect(within(others).getByText('Google')).toBeInTheDocument();
+  });
+
+  it('says a crawler gave no name on the list rather than leaving its row blank', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    const others = await screen.findByRole('list', { name: 'Other crawlers' });
+
+    expect(within(others).getByText('Names not on our list')).toBeInTheDocument();
+  });
+
+  /** The shares add up to the row of crawlers, whose own share is stated on the row above them. */
+  it('takes each crawler’s share against the crawlers’ own visitors', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    const claimed = await screen.findByRole('list', { name: "Say they're AI crawlers" });
+
+    expect(within(claimed).getByText('43%')).toBeInTheDocument();
+  });
+
+  it('says so when there is nobody to list', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES, ADDRESSES, []);
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    expect(await screen.findByText('No crawlers to list for this period.')).toBeInTheDocument();
+  });
+
+  it('says so plainly when who the crawlers were cannot be read', async () => {
+    engineDoing(async (path) =>
+      asksForCrawlers(path)
+        ? respondWith(503, {})
+        : respondWith(200, {
+            from: FROM,
+            to: TO,
+            grouping: 'kind',
+            visitors: 825,
+            totalSources: CRAWLED.length,
+            mostVisitors: 402,
+            sources: CRAWLED,
+          }),
+    );
+
+    show();
+    await userEvent.click(await opener(/^Crawlers/));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 });
 

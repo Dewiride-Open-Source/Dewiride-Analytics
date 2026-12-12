@@ -69,6 +69,7 @@ import {
   type SiteSettings,
   type Software,
   type SoftwareGrouping,
+  type SourceCrawlers,
   type SourceListing,
   type Sources,
   seriesSchema,
@@ -80,6 +81,7 @@ import {
   siteSettingsSchema,
   sitesSchema,
   softwareSchema,
+  sourceCrawlersSchema,
   sourcesSchema,
   type Traffic,
   type TrafficSeries,
@@ -467,6 +469,22 @@ export function readSourceAddresses(
   return readResource(
     `${siteAddress(siteId)}/sources?${asked}&${asking(window, population)}`,
     sourcesSchema,
+  );
+}
+
+/**
+ * Who the crawlers on a period's list of sources were: each by the name it gave and the company
+ * that confirmed it, under the verdict it was given.
+ *
+ * Always about everybody, since a list kept to people has no row of crawlers to open.
+ */
+export function readSourceCrawlers(
+  siteId: string,
+  window: AnalyticsWindow,
+): Promise<SourceCrawlers> {
+  return readResource(
+    `${siteAddress(siteId)}/sources/crawlers?${period(window)}`,
+    sourceCrawlersSchema,
   );
 }
 

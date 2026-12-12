@@ -202,11 +202,11 @@ describe('the name a crawler is called on a row', () => {
       ),
     ]);
 
-    expect(found).toBe('Googlebot');
+    expect(found).toStrictEqual({ crawler: 'Googlebot', operator: 'Google' });
   });
 
-  it('falls back to the operator where a confirmed crawler declared no name this product knows', () => {
-    expect(namedAs([CONFIRMED])).toBe('Google');
+  it('names the company alone where a confirmed crawler declared no name this product knows', () => {
+    expect(namedAs([CONFIRMED])).toStrictEqual({ crawler: null, operator: 'Google' });
   });
 
   /** A name any visitor can claim is never lifted onto the row, however loudly it was claimed. */

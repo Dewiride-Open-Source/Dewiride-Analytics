@@ -1091,6 +1091,9 @@
       "strong": "strong signs",
       "verified": "confirmed"
     },
+    "named": {
+      "both": "{crawler} · {operator}"
+    },
     "surface": {
       "unknown": "your website",
       "browser-tracker": "your tracking code",

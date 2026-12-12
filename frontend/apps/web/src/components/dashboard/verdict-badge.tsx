@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { CATEGORY_TONES, type VerdictTone } from '@/lib/analytics/verdicts';
+import { CATEGORY_TONES, type CrawlerName, type VerdictTone } from '@/lib/analytics/verdicts';
 import type { TrafficCategory } from '@/lib/api/schemas';
 import { cn } from '@/lib/styling';
 
@@ -47,4 +47,23 @@ export function VerdictBadge({ category }: { readonly category: TrafficCategory 
   const t = useTranslations('verdicts.category');
 
   return <span className={cn(PILL, PILLS[CATEGORY_TONES[category]])}>{t(category)}</span>;
+}
+
+/**
+ * The confirmed crawler a row is, by the name people know it by and the company that runs it.
+ *
+ * Both where both are known, so a row says GPTBot and OpenAI rather than leaving the reader to know
+ * whose GPTBot is; either alone where the other is missing.
+ */
+export function CrawlerNamed({ name }: { readonly name: CrawlerName }) {
+  const t = useTranslations('verdicts.named');
+  const { crawler, operator } = name;
+
+  return (
+    <bdi className="text-xs font-medium text-foreground">
+      {crawler !== null && operator !== null
+        ? t('both', { crawler, operator })
+        : (crawler ?? operator)}
+    </bdi>
+  );
 }

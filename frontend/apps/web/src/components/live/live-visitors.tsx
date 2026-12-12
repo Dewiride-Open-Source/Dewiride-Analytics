@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef } from 'react';
 import { ListCredits } from '@/components/dashboard/place-credit';
 import { RowFact } from '@/components/dashboard/row-fact';
-import { QUIET_PILL, VerdictBadge } from '@/components/dashboard/verdict-badge';
+import { CrawlerNamed, QUIET_PILL, VerdictBadge } from '@/components/dashboard/verdict-badge';
 import { VisitEvidence } from '@/components/dashboard/visit-evidence';
 import { fromWords, VisitTrail } from '@/components/dashboard/visit-trail';
 import { Whereabouts } from '@/components/dashboard/whereabouts';
@@ -329,9 +329,7 @@ function VisitorRow({ siteId, row, at, countryName, timeZoneId, open, onOpen }: 
                 {strengths(row.visitor.strength)}
               </span>
             )}
-            {name === null ? null : (
-              <bdi className="text-xs font-medium text-foreground">{name}</bdi>
-            )}
+            {name === null ? null : <CrawlerNamed name={name} />}
             {row.stillHere ? null : (
               <span className="text-xs text-foreground-subtle">{t('gone')}</span>
             )}

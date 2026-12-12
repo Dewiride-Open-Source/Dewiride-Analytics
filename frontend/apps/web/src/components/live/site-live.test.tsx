@@ -820,7 +820,7 @@ describe('a visitor somebody has opened', () => {
     await screen.findByRole('heading', { name: "Who's here" });
 
     expect(
-      within(container.querySelector('details summary')!).getByText('Googlebot'),
+      within(container.querySelector('details summary')!).getByText('Googlebot · Google'),
     ).toBeInTheDocument();
   });
 

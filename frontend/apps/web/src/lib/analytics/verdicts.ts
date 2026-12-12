@@ -270,19 +270,27 @@ export function byWeight(reasons: readonly VisitReason[]): readonly VisitReason[
   return [...reasons].sort((first, second) => second.weight - first.weight);
 }
 
+/** A confirmed crawler as a row names it: what people call it, and the company that runs it. */
+export interface CrawlerName {
+  /** The name it declared, from this product's own catalogue; nothing where it declared none. */
+  readonly crawler: string | null;
+  /** The company that vouched for the address it came from. */
+  readonly operator: string | null;
+}
+
 /**
  * The name a confirmed crawler is called on a row, or nothing where the visitor is not one.
  *
  * Only a confirmed identity is named. The token a crawler declared is what people know it by — a
- * name from this product's own catalogue, never the words the request arrived with — but it is
- * taken onto the row only once the company behind it has vouched for the address, and the operator
- * stands in where a confirmed crawler declared no token this product recognises. A name any visitor
- * can claim is never lifted onto the row, however loudly it was claimed.
+ * name from this product's own catalogue, never the words the request arrived with — and the
+ * company is the one that vouched for the address, so both are taken onto the row only once that
+ * company has. Either stands alone where the other is missing. A name any visitor can claim is never
+ * lifted onto the row, however loudly it was claimed.
  *
  * Takes the observations rather than a visit, so a row that is still being watched can be named
  * the same way as one that has finished.
  */
-export function namedAs(supporting: readonly VisitReason[]): string | null {
+export function namedAs(supporting: readonly VisitReason[]): CrawlerName | null {
   const confirmed = supporting.find((reason) => reason.code === CONFIRMED_CRAWLER);
 
   if (confirmed === undefined) {
@@ -290,6 +298,8 @@ export function namedAs(supporting: readonly VisitReason[]): string | null {
   }
 
   const declared = supporting.find((reason) => reason.code === DECLARED_CRAWLER);
+  const crawler = declared?.values.token || null;
+  const operator = confirmed.values.operator || null;
 
-  return declared?.values.token || confirmed.values.operator || null;
+  return crawler === null && operator === null ? null : { crawler, operator };
 }

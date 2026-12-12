@@ -360,8 +360,8 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
   alone, and checks daily that the home page reaches readers with it; with a server key, reports
   from WordPress itself the crawlers, AI fetchers, feed readers and scanners that never run the
   tracker, and names each page a browser opens over https so its two halves count as one visit.
-  Installed from WordPress's plugin directory or downloaded from the dashboard, whose WordPress
-  steps create the key.
+  Installed from WordPress's plugin directory; the dashboard's WordPress steps link to it and
+  create the key.
 - **Not started** · Cloudflare Worker.
 - **Not started** · Netlify edge function.
 - **Not started** · Vercel edge middleware.

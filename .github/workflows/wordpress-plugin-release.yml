@@ -93,7 +93,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: wordpress-plugin
-          path: frontend/apps/web/public/downloads/dewiride-analytics.zip
+          path: integrations/wordpress-plugin/dist/dewiride-analytics.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -166,7 +166,7 @@ jobs:
 
       # The folder holding the plugin's main file is what the directory's trunk becomes.
       - name: Unpack
-        run: unzip -q frontend/apps/web/public/downloads/dewiride-analytics.zip -d "$RUNNER_TEMP/plugin"
+        run: unzip -q integrations/wordpress-plugin/dist/dewiride-analytics.zip -d "$RUNNER_TEMP/plugin"
 
       - name: The checked archive
         uses: actions/download-artifact@v8

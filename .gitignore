@@ -97,12 +97,12 @@ frontend/apps/web/public/dw.js
 frontend/apps/web/public/dw.js.map
 
 # ---------------------------------------------------------------------------
-# The WordPress plugin's download
+# The WordPress plugin's archive
 #
 # Packaged from integrations/wordpress-plugin by scripts/package-wordpress-plugin.mjs
-# into the folder the dashboard serves. Output: the source of record is the plugin.
+# for its checks and its publication. Output: the source of record is the plugin.
 # ---------------------------------------------------------------------------
-frontend/apps/web/public/downloads/
+integrations/wordpress-plugin/dist/
 
 # ---------------------------------------------------------------------------
 # The WordPress plugin's checks

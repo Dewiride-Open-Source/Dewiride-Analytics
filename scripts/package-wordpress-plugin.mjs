@@ -1,5 +1,6 @@
 /**
- * Packages the WordPress plugin into the archive the dashboard hands out.
+ * Packages the WordPress plugin into the archive that is checked and then published to WordPress's
+ * own plugin directory.
  *
  * WordPress installs an uploaded plugin by unpacking the archive and keeping its one top folder as
  * the plugin's own, so that folder is named after the plugin's slug and holds exactly the files the
@@ -30,17 +31,11 @@ export const SLUG = 'dewiride-analytics';
 /** The archive's file name. */
 export const ARCHIVE = `${SLUG}.zip`;
 
-/** Where the dashboard serves the archive, and so where its download button has to point. */
-export const ADDRESS = `/downloads/${ARCHIVE}`;
-
 /** Where the plugin is kept. */
 export const PLUGIN = path.join(root, 'integrations', 'wordpress-plugin');
 
-/** The dashboard's description of the download: the address it links to, and its version. */
-export const DOWNLOADS = path.join(root, 'frontend', 'apps', 'web', 'src', 'lib', 'downloads.ts');
-
-/** The folder the dashboard serves `ADDRESS` from, as a file handed out as it is. */
-export const SERVED = path.join(root, 'frontend', 'apps', 'web', 'public', 'downloads');
+/** The folder the archive is written to, beside the plugin and outside everything it ships. */
+export const PACKAGED = path.join(PLUGIN, 'dist');
 
 /** The plugin's main file, whose header is where WordPress reads the plugin's version. */
 const MAIN_FILE = `${SLUG}.php`;
@@ -137,14 +132,13 @@ export class PackagingError extends Error {
  * front of somebody installing it.
  *
  * @param {string} plugin The folder the plugin is kept in.
- * @param {string} downloads The dashboard module describing the download.
  * @returns {{ archive: Buffer, version: string }} The archive, already read back, and its version.
  */
-export function packagePlugin(plugin, downloads) {
+export function packagePlugin(plugin) {
   checkNames(SHIPPED);
   checkShippedFiles(plugin);
 
-  const version = agreedVersion(plugin, downloads);
+  const version = agreedVersion(plugin);
   const entries = entriesOf(plugin);
   const archive = zip(entries);
 
@@ -270,33 +264,23 @@ function filesUnder(plugin, name) {
 }
 
 /**
- * The version the plugin is released as, once the four places that state it are seen to agree.
+ * The version the plugin is released as, once the three places that state it are seen to agree.
  *
- * WordPress reads it from the main file's header, the plugin from its own constant, the plugin
- * directory from the readme's stable tag, and the dashboard names it on its download button. All
- * four are written by hand, so they are compared here, where a disagreement costs a build instead
- * of a release whose button names one version and installs another.
+ * WordPress reads it from the main file's header, the plugin from its own constant, and the plugin
+ * directory from the readme's stable tag. All three are written by hand, so they are compared here,
+ * where a disagreement costs a build instead of a publication that announces one version and
+ * installs another.
  *
  * @param {string} plugin The folder the plugin is kept in.
- * @param {string} downloads The dashboard module describing the download.
  * @returns {string} The version.
  */
-function agreedVersion(plugin, downloads) {
+function agreedVersion(plugin) {
   const main = readFileSync(locate(plugin, MAIN_FILE));
-  const download = dashboardDownload(downloads);
-
-  if (download.href !== ADDRESS) {
-    throw new PackagingError(
-      `The dashboard's download points at ${download.href ?? 'nothing'}, but the archive is ` +
-        `served at ${ADDRESS}.`,
-    );
-  }
 
   const stated = [
     [`the Version header of ${MAIN_FILE}`, headerVersion(main)],
     [`DEWIRIDE_ANALYTICS_VERSION in ${MAIN_FILE}`, constantVersion(main)],
     [`the Stable tag of ${README}`, stableTag(readFileSync(locate(plugin, README), 'utf8'))],
-    [`WORDPRESS_PLUGIN in ${path.basename(downloads)}`, download.version],
   ];
 
   const unstated = stated.filter(([, version]) => !version).map(([where]) => where);
@@ -395,22 +379,6 @@ function stableTag(readme) {
   }
 
   return undefined;
-}
-
-/**
- * The address and version the dashboard's download button is given.
- *
- * @param {string} downloads The dashboard module describing the download.
- * @returns {{ href: string | undefined, version: string | undefined }} What it states.
- */
-function dashboardDownload(downloads) {
-  const source = readFileSync(downloads, 'utf8');
-  const declaration = /\bWORDPRESS_PLUGIN\s*=\s*\{([^}]*)\}/.exec(source)?.[1] ?? '';
-
-  return {
-    href: /\bhref:\s*'([^']*)'/.exec(declaration)?.[1],
-    version: /\bversion:\s*'([^']*)'/.exec(declaration)?.[1],
-  };
 }
 
 /**
@@ -649,10 +617,10 @@ function locate(plugin, name) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { archive, version } = packagePlugin(PLUGIN, DOWNLOADS);
+    const { archive, version } = packagePlugin(PLUGIN);
 
-    mkdirSync(SERVED, { recursive: true });
-    writeFileSync(path.join(SERVED, ARCHIVE), archive);
+    mkdirSync(PACKAGED, { recursive: true });
+    writeFileSync(path.join(PACKAGED, ARCHIVE), archive);
 
     console.log(`${ARCHIVE}: version ${version}, ${SHIPPED.length} files, ${archive.length} bytes`);
   } catch (error) {

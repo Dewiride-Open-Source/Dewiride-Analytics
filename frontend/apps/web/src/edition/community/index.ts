@@ -9,7 +9,9 @@ import type { EditionModule } from '@/edition/contract';
  * somebody's own server would be a way in, not a feature. There is no plan screen and no notice
  * above the screens because an installation somebody runs themselves measures whatever they point
  * at it: there is no allowance to show them, and nothing that could run out. Closing an account
- * has nothing to say about money here for the same reason: nothing is being paid for.
+ * has nothing to say about money here for the same reason: nothing is being paid for. And there
+ * is no card added to a website's overview: the one the hosted service adds counts the campaigns
+ * its visits arrived from, and an installation somebody runs themselves reads none.
  */
 export const edition: EditionModule = {
   name: 'community',
@@ -18,5 +20,6 @@ export const edition: EditionModule = {
   notice: null,
   closure: null,
   settingsSections: [],
+  overviewPanels: [],
   messages: {},
 };

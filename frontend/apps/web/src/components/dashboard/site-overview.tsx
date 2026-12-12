@@ -12,6 +12,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { type Ref, type RefObject, useCallback, useMemo, useRef, useState } from 'react';
 import { PeriodMoved } from '@/components/charts/cut-picture';
 import { ComparisonPicker, useAgainstWords } from '@/components/dashboard/comparison-picker';
+import { EditionPanels } from '@/components/dashboard/edition-panels';
 import { JudgedTraffic } from '@/components/dashboard/judged-traffic';
 import { MetricCard, MetricCardSkeleton } from '@/components/dashboard/metric-card';
 import { PeriodPicker } from '@/components/dashboard/period-picker';
@@ -583,6 +584,9 @@ function PeriodLists({
         window={window}
         population={population}
       />
+
+      {/* What the edition adds sits with where the visitors came from: it answers the same question. */}
+      <EditionPanels site={site} window={window} />
 
       {/*
         Where the readers were and what they read on are two halves of the same question and sit

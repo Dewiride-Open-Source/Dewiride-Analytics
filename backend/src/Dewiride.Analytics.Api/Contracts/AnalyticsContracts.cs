@@ -557,6 +557,52 @@ public sealed record VisitFacetsResponse(
 public sealed record VisitDetailRow(string Value, long Visits);
 
 /// <summary>
+/// The campaigns a period's judged visits arrived from, and the visits that named none.
+/// </summary>
+/// <remarks>
+/// A campaign's names were written by whoever made the link it was opened from, so they are text to
+/// be shown as it is and never markup, and the busiest campaigns are listed however many a period
+/// holds. Visits still in progress are not counted, on the same terms as every answer drawn from
+/// verdicts.
+/// </remarks>
+/// <param name="From">Inclusive start of the period, by when each visit began.</param>
+/// <param name="To">Exclusive end of the period.</param>
+/// <param name="Campaigns">The busiest campaigns, busiest first.</param>
+/// <param name="Untagged">The visits that named no campaign, by what they were concluded to be.</param>
+public sealed record CampaignsResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    IReadOnlyList<CampaignRow> Campaigns,
+    IReadOnlyList<CampaignVerdict> Untagged);
+
+/// <summary>
+/// One campaign, and the visits it brought by what they were concluded to be.
+/// </summary>
+/// <param name="Source">Where the link was placed, as its <c>utm_source</c> named it, or nothing.</param>
+/// <param name="Medium">What kind of placement it was, as its <c>utm_medium</c> named it, or nothing.</param>
+/// <param name="Name">The campaign, as its <c>utm_campaign</c> named it, or nothing.</param>
+/// <param name="Network">
+/// The advertising network whose click identifier the address carried, as an identifier the
+/// dashboard looks up in its own catalogue, or nothing.
+/// </param>
+/// <param name="Visits">How many visits it brought.</param>
+/// <param name="Verdicts">Those visits, one entry per conclusion any of them reached, the commonest first.</param>
+public sealed record CampaignRow(
+    string? Source,
+    string? Medium,
+    string? Name,
+    string? Network,
+    long Visits,
+    IReadOnlyList<CampaignVerdict> Verdicts);
+
+/// <summary>
+/// How many visits reached one conclusion.
+/// </summary>
+/// <param name="Category">What generated them, as an identifier the dashboard looks up in its own catalogue.</param>
+/// <param name="Visits">How many visits.</param>
+public sealed record CampaignVerdict(string Category, long Visits);
+
+/// <summary>
 /// How a website's pages were actually read over a window.
 /// </summary>
 /// <remarks>

@@ -160,6 +160,17 @@ internal static class StoredNames
     /// <summary>Direction for each stored name.</summary>
     public static FrozenDictionary<string, SignalDirection> Directions { get; } = Invert(DirectionNames);
 
+    /// <summary>Stored name for each advertising network.</summary>
+    public static FrozenDictionary<AdNetwork, string> AdNetworkNames { get; } =
+        new Dictionary<AdNetwork, string>
+        {
+            [AdNetwork.Google] = "Google",
+            [AdNetwork.Microsoft] = "Microsoft",
+        }.ToFrozenDictionary();
+
+    /// <summary>Advertising network for each stored name.</summary>
+    public static FrozenDictionary<string, AdNetwork> AdNetworks { get; } = Invert(AdNetworkNames);
+
     /// <summary>
     /// Renders a three-state observation.
     /// </summary>

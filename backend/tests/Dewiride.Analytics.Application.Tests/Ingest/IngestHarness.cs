@@ -38,6 +38,7 @@ internal sealed class IngestHarness
     private readonly INetworkLookup _network = Substitute.For<INetworkLookup>();
     private readonly ICrawlerAddressDirectory _crawlers = Substitute.For<ICrawlerAddressDirectory>();
     private readonly RememberedVisitors _visitors = new();
+    private readonly CampaignReader _campaigns = new();
     private readonly RecordingSink _sink = new();
     private readonly FakeLogger<EventIngestor> _logger = new();
 
@@ -70,6 +71,7 @@ internal sealed class IngestHarness
             _network,
             _crawlers,
             new IgnoredSenders(ignoredSenders, _visitors),
+            _campaigns,
             _sink,
             new FakeTimeProvider(Now),
             _logger);
@@ -94,6 +96,26 @@ internal sealed class IngestHarness
         _crawlers.OperatorOf(Arg.Any<string?>()).Returns(operatorName);
         return this;
     }
+
+    /// <summary>
+    /// Makes every address this harness is asked to read a campaign from name the one given.
+    /// </summary>
+    /// <remarks>
+    /// Every address names none unless a test says otherwise, which is what the open-source edition
+    /// reads from every address. What an address's query says is the reader's own business and is
+    /// pinned against each reader; what the ingestor decides is which reports are read at all, and
+    /// what becomes of the answer.
+    /// </remarks>
+    /// <param name="campaign">The campaign every address names.</param>
+    /// <returns>The harness, for chaining.</returns>
+    public IngestHarness Naming(Campaign campaign)
+    {
+        _campaigns.Answer = campaign;
+        return this;
+    }
+
+    /// <summary>The addresses the ingestor asked to have a campaign read from, in the order it asked.</summary>
+    public IReadOnlyList<Uri> CampaignsReadFrom => _campaigns.Asked;
 
     /// <summary>The subject under test.</summary>
     public EventIngestor Ingestor { get; }
@@ -254,6 +276,22 @@ internal sealed class IngestHarness
         public void Remember(Guid siteId, string visitorKey) => _held.Add((siteId, visitorKey));
 
         public bool Recalls(Guid siteId, string visitorKey) => _held.Contains((siteId, visitorKey));
+    }
+
+    /// <summary>A campaign reader with one settled answer, which remembers what it was asked about.</summary>
+    private sealed class CampaignReader : ICampaignTags
+    {
+        private readonly List<Uri> _asked = [];
+
+        public Campaign? Answer { get; set; }
+
+        public IReadOnlyList<Uri> Asked => _asked;
+
+        public Campaign? NamedBy(Uri page)
+        {
+            _asked.Add(page);
+            return Answer;
+        }
     }
 
     private sealed class RecordingSink : IEventSink

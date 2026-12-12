@@ -79,6 +79,16 @@ public sealed record RawEvent
     /// <summary>Registrable domain of <see cref="Referrer"/>, pre-computed for grouping.</summary>
     public string? ReferrerDomain { get; init; }
 
+    /// <summary>
+    /// The advert or tagged link a page view arrived from, where its address named one and the
+    /// edition reads campaigns at all; otherwise nothing.
+    /// </summary>
+    /// <remarks>
+    /// Read from the address a page view was opened at, and only from a page view's: every other
+    /// report is an account of a page already arrived at.
+    /// </remarks>
+    public Campaign? Campaign { get; init; }
+
     /// <summary>Raw user-agent string. Attacker-controlled: never interpolate into SQL or a model prompt.</summary>
     public string? UserAgent { get; init; }
 

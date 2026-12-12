@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react';
+import type { AnalyticsWindow } from '@/lib/analytics/period';
+import type { Site } from '@/lib/api/schemas';
 
 /**
  * The seam the two editions of the dashboard meet on.
@@ -62,6 +64,15 @@ export interface EditionModule {
   readonly settingsSections: readonly EditionSection[];
 
   /**
+   * Cards this edition adds to a website's overview, directly under where its visitors came from.
+   *
+   * Each is handed the website and the period every other card counts over, and is started afresh
+   * whenever either changes, so it never shows one period's figures beneath another's picture.
+   * None in the open-source edition, which reads no campaigns for a card to count.
+   */
+  readonly overviewPanels: readonly ComponentType<OverviewPanelProps>[];
+
+  /**
    * Wording for this edition's own screens, by language.
    *
    * Kept apart from the product's catalogue rather than mixed into it, so that the open-source
@@ -83,3 +94,12 @@ export interface EditionSection {
 
 /** The two editions this product is built as. */
 export type EditionName = 'community' | 'cloud';
+
+/** What a card an edition adds to a website's overview is handed. */
+export interface OverviewPanelProps {
+  /** The website the overview is about. */
+  readonly site: Site;
+
+  /** The period every card on the overview counts over. */
+  readonly window: AnalyticsWindow;
+}

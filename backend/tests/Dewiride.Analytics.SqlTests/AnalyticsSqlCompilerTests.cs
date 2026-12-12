@@ -560,6 +560,7 @@ public sealed partial class AnalyticsSqlCompilerTests
             Judged(10),
             JudgedByDetail(),
             Facets(),
+            Campaigns(),
             new SiteVisitJourneyQuery(Visit, IdleTimeout, "example.com", 200),
             LiveVisitors(),
             new SiteLiveActivityQuery(HalfHour(), "example.com"),
@@ -3317,6 +3318,25 @@ public sealed partial class AnalyticsSqlCompilerTests
         }
     }
 
+    /// <summary>
+    /// A statement is assembled from fragments written apart — the reconciliation, the grouping into
+    /// visits, the naming of sending sites — and each names steps of its own. Two steps of one name
+    /// is a statement the store refuses outright, and only when it is asked, so it is caught here
+    /// instead.
+    /// </summary>
+    [Fact]
+    public void No_Statement_Names_Two_Of_Its_Steps_Alike()
+    {
+        foreach (var statement in EveryShapeOfStatement())
+        {
+            var steps = NamedStep().Matches(statement.Sql)
+                .Select(match => match.Groups[1].Value)
+                .ToArray();
+
+            steps.Should().OnlyHaveUniqueItems();
+        }
+    }
+
     [Fact]
     public void An_Overview_Binds_The_Site_And_Both_Ends_Of_The_Window()
     {
@@ -3816,6 +3836,98 @@ public sealed partial class AnalyticsSqlCompilerTests
     }
 
     [Fact]
+    public void Site_Campaigns()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(Scope(), Campaigns());
+
+        Snapshot.Matches(CompiledStatementReport.Render(statement));
+    }
+
+    /// <summary>
+    /// A visit is joined to its verdict on the identity the engine derives, which is its visitor's
+    /// key and the instant its earliest report arrived. The campaigns are rebuilt into visits the way
+    /// the list of visits is, so the two name a visit identically; named any other way, nothing
+    /// would match and every campaign would come back empty.
+    /// </summary>
+    [Fact]
+    public void A_Campaign_Is_Joined_To_Its_Visits_On_The_Identity_The_Engine_Derives()
+    {
+        var campaigns = AnalyticsSqlCompiler.Compile(Scope(), Campaigns()).Sql;
+        var described = AnalyticsSqlCompiler.Compile(Scope(), Facets()).Sql;
+        const string identity =
+            "concat(visitor_key, ':', toString(toUnixTimestamp64Milli(min(server_ts)))) AS session_key";
+
+        campaigns.Should().Contain(identity);
+        described.Should().Contain(identity);
+        campaigns.Should().Contain("INNER JOIN campaigned USING (session_key)");
+        campaigns.Should().Contain("GROUP BY visitor_key, visit_ordinal");
+    }
+
+    /// <summary>
+    /// A visit's campaign is the first report in it naming one, and never the report that opened its
+    /// first page: where the site's server and the visitor's browser both reported an arrival, the
+    /// copy standing for it can be the server's, which is told the path without the query a campaign
+    /// is read from.
+    /// </summary>
+    [Fact]
+    public void A_Visit_Is_Counted_Under_The_First_Campaign_Any_Of_Its_Reports_Named()
+    {
+        var sql = AnalyticsSqlCompiler.Compile(Scope(), Campaigns()).Sql;
+        var opens = sql.IndexOf("campaigned AS", StringComparison.Ordinal);
+        var closes = sql.IndexOf(") AS campaign", opens, StringComparison.Ordinal);
+
+        opens.Should().BePositive();
+        closes.Should().BeGreaterThan(opens);
+
+        var campaign = sql[opens..closes];
+
+        campaign.Should().Contain("argMinIf(");
+        campaign.Should().Contain("(server_ts, event_id)");
+        campaign.Should().Contain("campaign_source != ''");
+        campaign.Should().Contain("ad_network != ''");
+        campaign.Should().NotContain("opens_page");
+    }
+
+    /// <summary>
+    /// A campaign's names are written by whoever made the link, so how many a window holds is theirs
+    /// to decide. Only the busiest are kept, and the visits that named none are kept beside them
+    /// whatever their number, because they are not one of the campaigns being placed.
+    /// </summary>
+    [Fact]
+    public void Only_The_Busiest_Campaigns_Are_Kept_And_The_Visits_Naming_None_Always_Are()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(Scope(), Campaigns());
+
+        statement.Sql.Should().Contain("WHERE untagged OR place <= {limit:UInt32}");
+        statement.Sql.Should().Contain("PARTITION BY untagged ORDER BY campaign_visits DESC, campaign");
+        statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "limit")
+            .Which.Value.Should().Be((uint)SiteCampaignsQuery.MostCampaigns);
+    }
+
+    /// <summary>
+    /// A visit judged under two rulesets is counted once, as what the newer one concluded, on the
+    /// same terms as the list of visits.
+    /// </summary>
+    [Fact]
+    public void A_Campaign_Counts_Each_Visit_Under_Its_Newest_Verdict()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(Scope(), Campaigns());
+
+        statement.Sql.Should().Contain("ORDER BY ruleset_major DESC, ruleset_minor DESC, classified_at DESC");
+        statement.Sql.Should().Contain("LIMIT 1 BY session_key");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(SiteCampaignsQuery.MostCampaigns + 1)]
+    public void Asking_For_A_Number_Of_Campaigns_Out_Of_Bounds_Is_Refused(int limit)
+    {
+        var act = () => new SiteCampaignsQuery(Window(), IdleTimeout, limit);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
     public void Compiling_Refuses_A_Question_It_Was_Never_Taught()
     {
         var unknown = new UntaughtQuery(new OverviewQuery(Window()));
@@ -3895,6 +4007,9 @@ public sealed partial class AnalyticsSqlCompilerTests
 
     /// <summary>What each detail of the standard window's judged visits held.</summary>
     private static SiteVisitFacetsQuery Facets() => new(Window(), IdleTimeout, "example.com");
+
+    /// <summary>The busiest campaigns of the standard window.</summary>
+    private static SiteCampaignsQuery Campaigns() => new(Window(), IdleTimeout, SiteCampaignsQuery.MostCampaigns);
 
     /// <summary>The question about a website's kept months, asked of both populations.</summary>
     /// <returns>The two statements.</returns>
@@ -4044,6 +4159,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         AnalyticsSqlCompiler.Compile(Scope(), Judged(50, 100)),
         AnalyticsSqlCompiler.Compile(Scope(), JudgedByDetail()),
         AnalyticsSqlCompiler.Compile(Scope(), Facets()),
+        AnalyticsSqlCompiler.Compile(Scope(), Campaigns()),
         .. EveryQuestionAboutKeptMonths(),
         .. EveryQuestionAboutKeptPosts(),
         .. EveryQuestionAboutKeptPages(),
@@ -4093,6 +4209,11 @@ public sealed partial class AnalyticsSqlCompilerTests
     /// <returns>The pattern.</returns>
     [GeneratedRegex(@"\{(\w+):")]
     private static partial Regex Placeholder();
+
+    /// <summary>Finds every step a statement names, each written as its name and then its body on the next line.</summary>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(@"^\s*(\w+) AS\s*\n\s*\(", RegexOptions.Multiline)]
+    private static partial Regex NamedStep();
 
     /// <summary>Finds every place a statement reads the activity behind the verdicts.</summary>
     /// <returns>The pattern.</returns>

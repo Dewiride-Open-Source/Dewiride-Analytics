@@ -21,6 +21,7 @@ namespace Dewiride.Analytics.Application.Ingest;
 /// <param name="networkLookup">Resolves where the visitor's address is and whose network it is on.</param>
 /// <param name="crawlerAddresses">Recognises an address a company vouches for as its own crawlers'.</param>
 /// <param name="ignoredSenders">The websites whose visitors this installation does not keep.</param>
+/// <param name="campaignTags">Reads which advert or tagged link a page view was opened from.</param>
 /// <param name="eventSink">Durable storage for accepted events.</param>
 /// <param name="timeProvider">Source of the authoritative server timestamp.</param>
 /// <param name="logger">Records why a report was turned away, for the operator alone.</param>
@@ -31,6 +32,7 @@ public sealed partial class EventIngestor(
     INetworkLookup networkLookup,
     ICrawlerAddressDirectory crawlerAddresses,
     IgnoredSenders ignoredSenders,
+    ICampaignTags campaignTags,
     IEventSink eventSink,
     TimeProvider timeProvider,
     ILogger<EventIngestor> logger)
@@ -274,6 +276,10 @@ public sealed partial class EventIngestor(
         // failure to establish anything.
         var confirmed = NullIfEmpty(crawlerAddresses.OperatorOf(context.IpAddress));
 
+        // Only an arrival names how somebody got here. A report about a page already open carries
+        // the same address, and reading a campaign out of it again would say nothing new.
+        var campaign = command.Kind == EventKind.PageView ? campaignTags.NamedBy(url) : null;
+
         return new RawEvent
         {
             EventId = Guid.CreateVersion7(receivedAt),
@@ -289,6 +295,7 @@ public sealed partial class EventIngestor(
             QueryString = site.RetainQueryStrings ? NullIfEmpty(url.Query) : null,
             Referrer = referrer,
             ReferrerDomain = ExtractHost(referrer),
+            Campaign = campaign,
             UserAgent = Truncate(context.UserAgent, MaxUserAgentLength),
             StatusCode = context.StatusCode,
             ContentType = Truncate(context.ContentType, MaxContentTypeLength),

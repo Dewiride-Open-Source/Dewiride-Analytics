@@ -18,6 +18,7 @@ vi.mock('@edition', () => ({
     notice: () => <p>Something the edition says</p>,
     closure: null,
     settingsSections: [],
+    overviewPanels: [],
     messages: {},
   },
 }));

@@ -387,7 +387,9 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
 - **Done** · A page opened on a website that records no presses sends none: the reply to its first
   page view says whether to listen for one.
 - **Done** · Timestamps from the browser and the server, with drift reconciled.
-- **Not started** · Campaign tags in links (utm and similar).
+- **Done** · Campaign tags in links, for the hosted service's campaign report: the source, medium
+  and name a tagged link gives, and whether the click came from a Google or Microsoft advert — never
+  the click's identifier itself. An installation you run yourself reads none.
 - **Not started** · Active time told apart from idle time — today only "on screen" is measured.
 - **Not started** · Page-load timing.
 - **Not started** · Repeat visits within a day shown as such. Across days is impossible by design.
@@ -1025,14 +1027,14 @@ service for other people, the AGPL asks you to offer them your changes.
 pasted or installed — and a copyleft beacon is not a reasonable thing to ask somebody to embed.
 
 Self-hosting is not a crippled tier. The full detection engine, every screen that shows or
-judges your traffic, and unlimited websites and traffic are free, and every edition keeps twelve
-months of traffic and verdicts, and each website's monthly totals, its posts' monthly views and its
-busiest pages' monthly views until the website is removed.
-What the hosted service adds today is the running of it: an account anyone can create, plans and
-billing. Analysis that only exists because it sees many
-customers' traffic at once — which no single installation could produce for itself — is planned
-for that edition and not yet built. The commercial part lives in its own repository and is not
-required to build or run anything here.
+judges your traffic except the campaign report, and unlimited websites and traffic are free, and
+every edition keeps twelve months of traffic and verdicts, and each website's monthly totals, its
+posts' monthly views and its busiest pages' monthly views until the website is removed.
+What the hosted service adds today is the running of it — an account anyone can create, plans and
+billing — and a report of the visits each advert or tagged link brought, and how many of them were
+people. Analysis that only exists because it sees many customers' traffic at once — which no single
+installation could produce for itself — is planned for that edition and not yet built. The
+commercial part lives in its own repository and is not required to build or run anything here.
 
 Attributions for the data and libraries this depends on are in [`NOTICE`](NOTICE).
 

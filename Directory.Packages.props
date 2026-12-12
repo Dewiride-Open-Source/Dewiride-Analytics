@@ -53,6 +53,13 @@
       vulnerable. Transitive pinning lifts it to the release that fixes it.
     -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!--
+      Microsoft's own library for signing in with a Microsoft Entra work account, MIT. Referenced
+      only by the commercially licensed edition's admin application, in the separate repository
+      cloned into ee/ — no project in this repository names it. Pinned here because this file is the
+      single central one for the whole tree.
+    -->
+    <PackageVersion Include="Microsoft.Identity.Web" Version="4.19.0" />
   </ItemGroup>
 
   <ItemGroup Label="Telemetry store">

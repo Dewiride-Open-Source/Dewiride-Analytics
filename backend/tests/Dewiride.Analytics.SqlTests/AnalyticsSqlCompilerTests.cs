@@ -53,6 +53,10 @@ public sealed partial class AnalyticsSqlCompilerTests
     /// <summary>A visit identity of the shape the engine derives: a hexadecimal key and an instant.</summary>
     private static readonly VisitKey Visit = new("2f8a1c0b4d6e7f905a1b2c3d4e5f6071", From.AddHours(9));
 
+    /// <summary>The four verdicts that name a crawler, as the store spells them.</summary>
+    private static readonly string[] CrawlerVerdicts =
+        ["KnownSearchCrawler", "KnownAiCrawler", "SuspectedAiCrawler", "GenericWebCrawler"];
+
     /// <summary>Two conclusions as the store spells them, for the narrowing a visit list allows.</summary>
     private static readonly string[] NarrowedCategories = ["LikelyHuman", "KnownAiCrawler"];
 
@@ -1288,17 +1292,80 @@ public sealed partial class AnalyticsSqlCompilerTests
     }
 
     /// <summary>
-    /// A question about everybody has no business reading verdicts: one that did would quietly leave
-    /// out every visit nothing had judged yet, and everybody is counted as it arrives.
+    /// A question about everybody counts every visit, judged or not: one kept to what a verdict
+    /// covered would quietly leave out every visit nothing had judged yet, and everybody is counted
+    /// as it arrives. The list of sources is the one that reads verdicts at all, and only to say
+    /// which of its visitors were crawlers — a row a visitor is counted on, never a reason to leave
+    /// one out.
     /// </summary>
     [Fact]
-    public void A_Question_About_Everybody_Never_Reads_The_Verdicts()
+    public void A_Question_About_Everybody_Counts_Every_Visit_Judged_Or_Not()
     {
         foreach (var statement in EveryStatementAbout(Population.Everybody))
         {
-            statement.Sql.Should().NotContain("session_classifications");
-            statement.Parameters.Should().NotContain(parameter => parameter.Name == "longest_visit_seconds");
+            statement.Sql.Should().NotContain("people AS");
+            statement.Sql.Should().NotContain("FROM attributed");
+
+            if (statement.Sql.Contains("crawled AS", StringComparison.Ordinal))
+            {
+                Regex.Count(statement.Sql, "session_classifications").Should().Be(1);
+                Regex.Count(statement.Sql, "FROM crawled").Should().Be(1);
+                statement.Sql.Should().Contain("visitor_key IN (SELECT visitor_key FROM crawled) AS crawler,");
+            }
+            else
+            {
+                statement.Sql.Should().NotContain("session_classifications");
+                statement.Parameters.Should().NotContain(parameter => parameter.Name == "longest_visit_seconds");
+            }
         }
+    }
+
+    /// <summary>
+    /// A crawler is one of the four verdicts that say so, and nothing else the engine concludes:
+    /// an uptime check or an automated browser is machinery, not a crawler.
+    /// </summary>
+    [Fact]
+    public void The_Source_List_Counts_As_Crawlers_The_Four_Verdicts_That_Name_One()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Kind, "example.com", 10));
+
+        statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "crawler_categories")
+            .Which.Value.Should().BeEquivalentTo(CrawlerVerdicts, options => options.WithStrictOrdering());
+    }
+
+    /// <summary>
+    /// A visitor is a crawler only where every visit of theirs that was judged was a crawler's: a
+    /// key that was a person once is counted by where it arrived from, as before.
+    /// </summary>
+    [Fact]
+    public void The_Source_List_Counts_A_Visitor_As_A_Crawler_Only_Where_Every_Judged_Visit_Was_One()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Kind, "example.com", 10));
+
+        statement.Sql.Should().Contain(
+            "HAVING countIf(toString(category) NOT IN {crawler_categories:Array(String)}) = 0");
+        statement.Sql.Should().Contain("argMax(category, (ruleset_major, ruleset_minor, classified_at))");
+    }
+
+    /// <summary>
+    /// No visit the engine concluded was a person is a crawler's, so a list of sources kept to
+    /// people picks out none and reads no verdict beyond the ones that keep it to people.
+    /// </summary>
+    [Fact]
+    public void The_Source_List_Of_People_Picks_Out_No_Crawlers()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(
+            Scope(),
+            new SiteSourcesQuery(Window(), SourceGrouping.Kind, "example.com", 10) { Population = Population.People });
+
+        statement.Sql.Should().NotContain("crawled AS");
+        statement.Sql.Should().Contain("0 AS crawler,");
+        statement.Parameters.Should().NotContain(parameter => parameter.Name == "crawler_categories");
+        statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "longest_visit_seconds");
     }
 
     /// <summary>
@@ -2826,7 +2893,7 @@ public sealed partial class AnalyticsSqlCompilerTests
             Scope(),
             new SiteSourcesQuery(Window(), SourceGrouping.Address, "example.com", 10, 40, "Google"));
 
-        statement.Sql.Should().Contain("ORDER BY visitors DESC, source, site");
+        statement.Sql.Should().Contain("ORDER BY visitors DESC, source, site, crawler");
         statement.Sql.Should().Contain("LIMIT {limit:UInt32} OFFSET {offset:UInt32}");
         statement.Parameters.Select(parameter => parameter.Name)
             .Should().Equal(
@@ -2841,7 +2908,9 @@ public sealed partial class AnalyticsSqlCompilerTests
                 "bare_address_keys",
                 "within",
                 "limit",
-                "offset");
+                "offset",
+                "longest_visit_seconds",
+                "crawler_categories");
     }
 
     /// <summary>

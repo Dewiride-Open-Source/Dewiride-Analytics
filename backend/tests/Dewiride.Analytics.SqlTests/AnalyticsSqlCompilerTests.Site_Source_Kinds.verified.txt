@@ -192,14 +192,34 @@ WITH
         ASOF LEFT JOIN linked ON windowed.visitor_key = linked.reported_key
             AND toUnixTimestamp64Milli(windowed.server_ts) >= linked.changed_ms
     ),
+    crawled AS
+    (
+        SELECT visitor_key
+        FROM
+        (
+            SELECT
+                splitByChar(':', session_key)[1] AS visitor_key,
+                argMax(category, (ruleset_major, ruleset_minor, classified_at)) AS category,
+                argMax(ended_at, (ruleset_major, ruleset_minor, classified_at)) AS ended
+            FROM session_classifications
+            WHERE site_id = {site_id:UUID}
+              AND started_at >= fromUnixTimestamp64Milli({from_ms:Int64} - {longest_visit_seconds:Int64} * 1000, 'UTC')
+              AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+            GROUP BY session_key
+        )
+        WHERE ended >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+        GROUP BY visitor_key
+        HAVING countIf(toString(category) NOT IN {crawler_categories:Array(String)}) = 0
+    ),
     sourced AS
     (
         SELECT
             visitor_key,
+            visitor_key IN (SELECT visitor_key FROM crawled) AS crawler,
             argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled,
-            tupleElement(settled, 1) AS source,
-            tupleElement(settled, 2) AS site,
-            tupleElement(settled, 3) AS address,
+            if(crawler = 1, '', tupleElement(settled, 1)) AS source,
+            if(crawler = 1, '', tupleElement(settled, 2)) AS site,
+            if(crawler = 1, '', tupleElement(settled, 3)) AS address,
             toInt64(sum(page_views)) AS page_views
         FROM
         (
@@ -226,6 +246,7 @@ SELECT
     page_views,
     addresses,
     only_address,
+    crawler,
     toInt64(sum(visitors) OVER ()) AS total_visitors,
     toInt64(count() OVER ()) AS total_sources,
     toInt64(max(visitors) OVER ()) AS most_visitors
@@ -234,14 +255,15 @@ FROM
     SELECT
         source,
         site,
+        crawler,
         toInt64(count()) AS visitors,
         toInt64(sum(page_views)) AS page_views,
         toInt64(uniqExactIf(address, address != '')) AS addresses,
         if(addresses = 1, anyIf(address, address != ''), '') AS only_address
     FROM sourced
-    GROUP BY source, site
+    GROUP BY source, site, crawler
 )
-ORDER BY visitors DESC, source, site
+ORDER BY visitors DESC, source, site, crawler
 LIMIT {limit:UInt32} OFFSET {offset:UInt32}
 
 --- bound values ---
@@ -256,3 +278,5 @@ source_channels = ['link', 'link', 'link', 'link', 'assistant', 'assistant', 'as
 bare_address_keys = ['google']
 limit = 10
 offset = 0
+longest_visit_seconds = 86400
+crawler_categories = ['KnownSearchCrawler', 'KnownAiCrawler', 'SuspectedAiCrawler', 'GenericWebCrawler']

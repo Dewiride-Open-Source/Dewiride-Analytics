@@ -826,7 +826,8 @@ public sealed record SiteSources(
 /// <param name="Source">
 /// What the row stands for, depending on how the list was grouped: a kind of source, the name of
 /// the site that sent the visitors, or one address that site sent them from. Empty when the
-/// arrival named nowhere, which is a row on the list rather than one to be dropped.
+/// arrival named nowhere, which is a row on the list rather than one to be dropped, and on the
+/// row of crawlers.
 /// </param>
 /// <param name="Site">
 /// The sending site's name on its own, and empty on a list of kinds. The same as
@@ -842,13 +843,18 @@ public sealed record SiteSources(
 /// That address where there was exactly one, and otherwise empty. What lets a row whose name is
 /// not its address say where its visitors came from without being opened.
 /// </param>
+/// <param name="Crawlers">
+/// Whether the row stands for the visitors the engine concluded were crawlers, counted as what
+/// they were rather than by where they said they came from. Only ever on a list about everybody.
+/// </param>
 public readonly record struct SiteSourceRow(
     string Source,
     string Site,
     long Visitors,
     long PageViews,
     long Addresses,
-    string OnlyAddress);
+    string OnlyAddress,
+    bool Crawlers);
 
 /// <summary>
 /// One kind of device and how much of a window's audience was on it.

@@ -443,7 +443,7 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
 - **Done** · Where visitors came from: overall by the way they arrived, and by the site that sent
   them; a site opens to the addresses it sent them from, a shared page among them. Only Google's
   own search pages count as Google search — Google Classroom and Google's other services no longer
-  do.
+  do. Crawlers are a row of their own rather than visitors who came straight here.
 - **Not started** · Single figures: automated visits, unknown visits, automated page views,
   crawler fetches, content reads.
 - **Not started** · Human Traffic Score — the share of judged visits that were people, with its

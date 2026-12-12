@@ -661,7 +661,8 @@ internal static class SiteEndpoints
                         source.Visitors,
                         source.PageViews,
                         source.Addresses,
-                        source.OnlyAddress)),
+                        source.OnlyAddress,
+                        source.Crawlers)),
                 ]));
     }
 

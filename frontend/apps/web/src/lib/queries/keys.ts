@@ -408,6 +408,11 @@ export function trafficSeriesKey(
   return ['sites', siteId, 'traffic', 'series', window.from, window.to, granularity] as const;
 }
 
+/** The AI crawlers a period's judged visits came from, by the company that confirmed each. */
+export function aiCrawlersKey(siteId: string, window: AnalyticsWindow) {
+  return ['sites', siteId, 'traffic', 'ai-crawlers', window.from, window.to] as const;
+}
+
 /**
  * One slice of a website's judged visits.
  *

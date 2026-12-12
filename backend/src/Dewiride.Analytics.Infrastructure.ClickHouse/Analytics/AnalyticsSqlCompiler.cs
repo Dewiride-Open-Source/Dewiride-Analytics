@@ -73,6 +73,12 @@ public static class AnalyticsSqlCompiler
     private const string PostPathsParameter = "post_paths";
     private const string WordsParameter = "words";
     private const string WithinParameter = "within";
+    private const string ConfirmedCodeParameter = "confirmed_code";
+    private const string DeclaredCodeParameter = "declared_code";
+
+    /// <summary>The two kinds of AI crawler a verdict can name: the confirmed, and the claimed.</summary>
+    private static readonly ImmutableArray<TrafficCategory> AiCrawlerCategories =
+        [TrafficCategory.KnownAiCrawler, TrafficCategory.SuspectedAiCrawler];
 
     /// <summary>
     /// What keeps a series to one post's paths: a line of its own directly after the selection the
@@ -1374,6 +1380,7 @@ public static class AnalyticsSqlCompiler
         {
             TrafficBreakdownQuery breakdown => CompileTrafficBreakdown(scope, breakdown),
             TrafficSeriesQuery series => CompileTrafficSeries(scope, series),
+            AiCrawlerVisitsQuery crawlers => CompileAiCrawlerVisits(scope, crawlers),
             JudgedSessionsQuery judged => CompileJudgedSessions(scope, judged),
             SiteVisitFacetsQuery facets => CompileSiteVisitFacets(scope, facets),
             SiteCampaignsQuery campaigns => CompileSiteCampaigns(scope, campaigns),
@@ -2472,6 +2479,78 @@ public static class AnalyticsSqlCompiler
         return new CompiledStatement(
             sql,
             [.. WindowParameters(scope, query.Range), new QueryParameter(TimeZoneParameter, scope.TimeZoneId)]);
+    }
+
+    /// <summary>
+    /// Counts the judged visits AI crawlers made, by the company that confirmed each and the name
+    /// each gave.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The same reduction to one verdict per visit as <see cref="CompileTrafficBreakdown"/>, with
+    /// every column taken from that one ruleset's row, so a visit cannot be counted under one
+    /// ruleset's category and another's company.
+    /// </para>
+    /// <para>
+    /// The company is read from the confirmation alone and never from the name the visit gave, so a
+    /// visit nothing confirmed has none and is counted under its name. The purpose is read from the
+    /// confirmation where there is one, because that is the purpose the verdict was decided on and a
+    /// confirmed crawler need not have given a name at all; a claimed visit has only its name's. Every
+    /// value was written by the classifier from its own catalogue; nothing here is text the visitor
+    /// wrote. A verdict that holds neither reason reads as empty for each, which only a visit outside
+    /// the two categories can, and the outer filter has already left those out.
+    /// </para>
+    /// </remarks>
+    /// <param name="scope">The authorisation decision the statement is bound to.</param>
+    /// <param name="query">The question.</param>
+    /// <returns>The statement and its bound values.</returns>
+    private static CompiledStatement CompileAiCrawlerVisits(TenantScope scope, AiCrawlerVisitsQuery query)
+    {
+        const string sql = """
+            SELECT
+                category,
+                operator,
+                crawler,
+                purpose,
+                toInt64(count()) AS sessions,
+                toInt64(sum(page_count)) AS page_views
+            FROM
+            (
+                SELECT
+                    session_key,
+                    argMax(category, (ruleset_major, ruleset_minor, classified_at)) AS category,
+                    argMax(page_count, (ruleset_major, ruleset_minor, classified_at)) AS page_count,
+                    argMax(
+                        signal_parameters[indexOf(signal_codes, {confirmed_code:String})]['operator'],
+                        (ruleset_major, ruleset_minor, classified_at)) AS operator,
+                    argMax(
+                        signal_parameters[indexOf(signal_codes, {declared_code:String})]['token'],
+                        (ruleset_major, ruleset_minor, classified_at)) AS crawler,
+                    argMax(
+                        signal_parameters[
+                            if(has(signal_codes, {confirmed_code:String}),
+                               indexOf(signal_codes, {confirmed_code:String}),
+                               indexOf(signal_codes, {declared_code:String}))]['purpose'],
+                        (ruleset_major, ruleset_minor, classified_at)) AS purpose
+                FROM session_classifications
+                WHERE site_id = {site_id:UUID}
+                  AND started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+                  AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+                GROUP BY session_key
+            )
+            WHERE toString(category) IN {categories:Array(String)}
+            GROUP BY category, operator, crawler, purpose
+            ORDER BY sessions DESC, category, operator, crawler, purpose
+            """;
+
+        return new CompiledStatement(
+            sql,
+            [
+                .. WindowParameters(scope, query.Range),
+                new QueryParameter(CategoriesParameter, AsStored(AiCrawlerCategories)),
+                new QueryParameter(ConfirmedCodeParameter, SignalCodes.ConfirmedCrawler),
+                new QueryParameter(DeclaredCodeParameter, SignalCodes.DeclaredCrawler),
+            ]);
     }
 
     /// <summary>

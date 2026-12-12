@@ -333,6 +333,10 @@ internal static class SiteEndpoints
             .WithName("SiteTrafficSeries")
             .WithSummary("Returns judged visits counted by what generated them, bucket by bucket.");
 
+        routes.MapGet("/api/sites/{siteId:guid}/traffic/ai-crawlers", AiCrawlersAsync)
+            .WithName("SiteAiCrawlers")
+            .WithSummary("Returns the judged visits AI crawlers made, by the company that confirmed each.");
+
         routes.MapGet("/api/sites/{siteId:guid}/visits", VisitsAsync)
             .WithName("SiteVisits")
             .WithSummary("Returns individual judged visits and the evidence behind each verdict.");
@@ -1254,6 +1258,79 @@ internal static class SiteEndpoints
                         [.. group.Sessions],
                         [.. group.PageViews])),
                 ]));
+    }
+
+    private static async Task<Results<Ok<AiCrawlersResponse>, NotFound, ProblemHttpResult>> AiCrawlersAsync(
+        [AsParameters] JudgedParameters parameters,
+        ITenantScopeProvider scopes,
+        ITelemetryQueries telemetry,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        if (!RequestedWindow.TryResolve(
+                parameters.From,
+                parameters.To,
+                RequestedWindow.Longest,
+                clock,
+                out var range,
+                out var refusal))
+        {
+            return Unusable(refusal);
+        }
+
+        var scope = await scopes.ResolveAsync(parameters.SiteId, cancellationToken).ConfigureAwait(false);
+
+        if (scope is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var rows = await telemetry
+            .GetAiCrawlerVisitsAsync(scope, new AiCrawlerVisitsQuery(range), cancellationToken)
+            .ConfigureAwait(false);
+
+        return TypedResults.Ok(AiCrawlers(range, rows));
+    }
+
+    /// <summary>
+    /// Gathers a window's AI crawler visits into the companies that confirmed them and the names
+    /// nothing did.
+    /// </summary>
+    /// <remarks>
+    /// A company's place is its own total, the busiest first and the name breaking a tie, so the same
+    /// window always lists the companies in the same order. The crawlers under it, and the names
+    /// beneath, keep the order the statement gave them, which is already busiest first.
+    /// </remarks>
+    /// <param name="range">The window counted over.</param>
+    /// <param name="rows">The visits, one row per company, crawler name and purpose.</param>
+    /// <returns>The answer.</returns>
+    private static AiCrawlersResponse AiCrawlers(TimeRange range, IReadOnlyList<AiCrawlerVisitsRow> rows)
+    {
+        var companies = rows
+            .Where(row => row.Confirmed)
+            .GroupBy(row => row.Operator, StringComparer.Ordinal)
+            .Select(company => new AiCompanyVisits(
+                company.Key,
+                company.Sum(row => row.Sessions),
+                company.Sum(row => row.PageViews),
+                [.. company.Select(Crawler)]))
+            .OrderByDescending(company => company.Visits)
+            .ThenBy(company => company.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var claimed = rows.Where(row => !row.Confirmed).ToList();
+
+        return new AiCrawlersResponse(
+            range.From,
+            range.To,
+            companies,
+            new AiCrawlerClaims(
+                claimed.Sum(row => row.Sessions),
+                claimed.Sum(row => row.PageViews),
+                [.. claimed.Select(Crawler)]));
+
+        static AiCrawlerVisits Crawler(AiCrawlerVisitsRow row) =>
+            new(row.Crawler, row.Purpose, row.Sessions, row.PageViews);
     }
 
     /// <summary>

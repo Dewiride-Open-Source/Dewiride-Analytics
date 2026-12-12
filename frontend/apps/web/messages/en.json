@@ -519,6 +519,36 @@
         "body": "A visit is judged once it has finished, so the first ones appear about half an hour after they end."
       }
     },
+    "aiCrawlers": {
+      "title": "AI companies",
+      "total": "{count, plural, one {# visit from an AI crawler} other {# visits from AI crawlers}}",
+      "summary": "Visits from AI crawlers to {site} over the chosen period, confirmed and not confirmed.",
+      "all": "All AI crawlers",
+      "visits": "{count, plural, one {# visit} other {# visits}}",
+      "pages": "{count, plural, one {# page} other {# pages}}",
+      "crawlers": "{count, plural, one {# crawler} other {# crawlers}}",
+      "crawlersOf": "{company}'s crawlers",
+      "crawler": "{name} · {purpose}",
+      "nameless": "Didn't give its name",
+      "purpose": {
+        "aiTraining": "Trains AI models",
+        "aiAssistant": "Answers people's questions",
+        "aiSearch": "Builds AI search results"
+      },
+      "confirmed": {
+        "title": "Confirmed",
+        "none": "No AI company confirmed any of this period's visits as its own."
+      },
+      "claimed": {
+        "title": "Not confirmed",
+        "caption": "These visits gave an AI crawler's name, but nothing confirmed it."
+      },
+      "empty": {
+        "title": "No AI crawlers in this period",
+        "body": "AI crawlers rarely run your tracking code. They're seen when {site}'s own server reports its visits as well.",
+        "action": "Report from your server"
+      }
+    },
     "empty": {
       "title": "Waiting for your first visit",
       "body": "Nothing has reached {site} yet. As soon as it does, it shows up here.",

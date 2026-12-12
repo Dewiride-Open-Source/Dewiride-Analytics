@@ -50,6 +50,16 @@ export interface EarlierTotal {
   readonly visits: readonly (number | null)[];
 }
 
+/** Everything about a stack of visits but the bands in it, whoever's bands they are. */
+export type StackFrame = Omit<WhoChart, 'bands' | 'names'>;
+
+/** One band of a stack: what it is called, its visits bucket by bucket, and its colour. */
+export interface StackedBand {
+  readonly name: string;
+  readonly visits: readonly (number | null)[];
+  readonly colour: string;
+}
+
 /**
  * One stack per bucket, so the bands sit on each other and the whole column is the period's
  * traffic.
@@ -58,9 +68,30 @@ const STACK = 'who';
 
 /** Who and what visited, bucket by bucket. */
 export function whoOption(chart: WhoChart, palette: ChartPalette): EChartsCoreOption {
+  return stackedOption(
+    chart,
+    chart.bands.map((band) => ({
+      name: chart.names[band.tone],
+      visits: band.visits,
+      colour: palette.tones[band.tone],
+    })),
+    palette,
+  );
+}
+
+/**
+ * Bands of visits stacked bucket by bucket, each named and coloured by whoever draws them, and
+ * drawn by the same rules as who visited: the same columns or areas, the same quietened ends and
+ * the same dashed line for the period before.
+ */
+export function stackedOption(
+  chart: StackFrame,
+  bands: readonly StackedBand[],
+  palette: ChartPalette,
+): EChartsCoreOption {
   const columns = chart.drawing === 'columns';
-  const drawn: Record<string, unknown>[] = chart.bands.map((band) =>
-    drawBand(chart.names[band.tone], band.visits, palette.tones[band.tone], chart),
+  const drawn: Record<string, unknown>[] = bands.map((band) =>
+    drawBand(band.name, band.visits, band.colour, chart),
   );
   const wash = columns ? undefined : washOver(chart.labels, chart.quiet, palette);
 
@@ -94,7 +125,7 @@ export function whoOption(chart: WhoChart, palette: ChartPalette): EChartsCoreOp
 }
 
 /**
- * One tone's visits, stacked on whatever is beneath it.
+ * One band's visits, stacked on whatever is beneath it.
  *
  * Drawn as columns, each quietened bucket is faded on its own; drawn as an area, the wash the
  * option lays over the ends does the quietening instead. Either way the card a hover opens writes
@@ -104,7 +135,7 @@ function drawBand(
   name: string,
   visits: readonly (number | null)[],
   colour: string,
-  chart: WhoChart,
+  chart: StackFrame,
 ): Record<string, unknown> {
   const tooltip = { valueFormatter: chart.figure };
 
@@ -131,7 +162,7 @@ function drawBand(
     smooth: false,
     symbol: 'none',
     lineStyle: { width: 1, color: colour },
-    // The tone's colour for the marker beside its figure in the card a hover opens, which is
+    // The band's colour for the marker beside its figure in the card a hover opens, which is
     // taken from here rather than from the line or the area. With no dots drawn it shows nowhere
     // else.
     itemStyle: { color: colour },

@@ -20,6 +20,7 @@ import { PopulationSwitch } from '@/components/dashboard/population-switch';
 import { ListEmpty, ListWaiting } from '@/components/dashboard/ranked-list';
 import { ServerKeys } from '@/components/dashboard/server-keys';
 import { SiteActions } from '@/components/dashboard/site-actions';
+import { type AiPictureCut, SiteAiCrawlers } from '@/components/dashboard/site-ai-crawlers';
 import { SiteDevices } from '@/components/dashboard/site-devices';
 import { SiteFlow } from '@/components/dashboard/site-flow';
 import { SiteLocations } from '@/components/dashboard/site-locations';
@@ -217,6 +218,16 @@ export function SiteOverview({ site }: SiteOverviewProps) {
 
   const pickDays = usePickDays(manyDays, moveTo, site.timeZoneId);
 
+  // The lists cover the period itself, save under all time, where they cover its last twelve months:
+  // a picture over those is cut by the month, whatever all time's own picture is cut by.
+  const listsCut = useMemo<AiPictureCut>(
+    () =>
+      allTime
+        ? { granularity: 'month', manyDays: true, manyYears: crossesYears(span) }
+        : { granularity, manyDays, manyYears: crossesYears(span) },
+    [allTime, granularity, manyDays, span],
+  );
+
   return (
     <div className="flex flex-col gap-6">
       {/*
@@ -353,7 +364,9 @@ export function SiteOverview({ site }: SiteOverviewProps) {
             site={site}
             window={window}
             population={population}
+            cut={listsCut}
             onShowCode={() => setShowingCode(true)}
+            onShowKeys={() => setShowingKeys(true)}
             onShowSettings={() => setShowingSettings(true)}
             onShowEveryone={() => showOnlyPeople(false)}
             returnPoint={clicksHeading}
@@ -465,7 +478,10 @@ interface ListsPlaceProps {
   /** The window every list counts over. */
   readonly window: AnalyticsWindow;
   readonly population: Population;
+  /** How a picture over the lists' window is cut. */
+  readonly cut: AiPictureCut;
   readonly onShowCode: () => void;
+  readonly onShowKeys: () => void;
   readonly onShowSettings: () => void;
   readonly onShowEveryone: () => void;
   /** Where focus goes back to once the settings panel opened from the clicks card is put away. */
@@ -484,7 +500,9 @@ function ListsPlace({
   site,
   window,
   population,
+  cut,
   onShowCode,
+  onShowKeys,
   onShowSettings,
   onShowEveryone,
   returnPoint,
@@ -524,7 +542,9 @@ function ListsPlace({
         site={site}
         window={window}
         population={population}
+        cut={cut}
         onShowCode={onShowCode}
+        onShowKeys={onShowKeys}
         onShowSettings={onShowSettings}
         returnPoint={returnPoint}
       />
@@ -548,7 +568,10 @@ interface PeriodListsProps {
   /** The window every list counts over. */
   readonly window: AnalyticsWindow;
   readonly population: Population;
+  /** How a picture over the window is cut. */
+  readonly cut: AiPictureCut;
   readonly onShowCode: () => void;
+  readonly onShowKeys: () => void;
   readonly onShowSettings: () => void;
   /** Where focus goes back to once the settings opened from the clicks card are put away. */
   readonly returnPoint: Ref<HTMLHeadingElement>;
@@ -565,7 +588,9 @@ function PeriodLists({
   site,
   window,
   population,
+  cut,
   onShowCode,
+  onShowKeys,
   onShowSettings,
   returnPoint,
 }: PeriodListsProps) {
@@ -636,6 +661,20 @@ function PeriodLists({
       />
 
       <JudgedTraffic key={`visits:${listing}`} site={site} window={window} />
+
+      {/*
+        Which AI companies read the website sits after who visited it, as the closer look at one
+        part of that answer. It counts what no person is, so a screen kept to people leaves it out.
+      */}
+      {population === 'people' ? null : (
+        <SiteAiCrawlers
+          key={`ai:${listing}`}
+          site={site}
+          window={window}
+          cut={cut}
+          onShowKeys={onShowKeys}
+        />
+      )}
     </>
   );
 }

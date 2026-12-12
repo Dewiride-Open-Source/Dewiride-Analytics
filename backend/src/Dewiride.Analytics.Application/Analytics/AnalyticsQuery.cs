@@ -889,6 +889,27 @@ public sealed record TrafficSeriesQuery(TimeRange Range, TimeGranularity Granula
     : AnalyticsQuery(Range);
 
 /// <summary>
+/// The judged visits AI crawlers made, by the company that confirmed each and the name each gave.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The same population as <see cref="TrafficBreakdownQuery"/>, narrowed to its two kinds of AI
+/// crawler and cut by who they were, so the visits here add up to that breakdown's own counts for
+/// those two kinds over the same window.
+/// </para>
+/// <para>
+/// A company is named only where it confirmed the visit — the address it came from is one the
+/// company publishes as its crawlers', or answers to a name in the company's own domain — which is
+/// the only way a verdict reaches
+/// <see cref="Dewiride.Analytics.Classification.TrafficCategory.KnownAiCrawler"/>. A visit that merely
+/// used a company's crawler name is counted under that name and never under the company, because a
+/// name is one line of text the visitor wrote.
+/// </para>
+/// </remarks>
+/// <param name="Range">The window to count over, by when each visit began.</param>
+public sealed record AiCrawlerVisitsQuery(TimeRange Range) : AnalyticsQuery(Range);
+
+/// <summary>
 /// Individual visits with the evidence behind each verdict, newest first.
 /// </summary>
 /// <remarks>

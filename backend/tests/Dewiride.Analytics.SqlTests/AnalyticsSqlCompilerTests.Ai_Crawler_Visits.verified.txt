@@ -1,0 +1,43 @@
+﻿--- statement ---
+SELECT
+    category,
+    operator,
+    crawler,
+    purpose,
+    toInt64(count()) AS sessions,
+    toInt64(sum(page_count)) AS page_views
+FROM
+(
+    SELECT
+        session_key,
+        argMax(category, (ruleset_major, ruleset_minor, classified_at)) AS category,
+        argMax(page_count, (ruleset_major, ruleset_minor, classified_at)) AS page_count,
+        argMax(
+            signal_parameters[indexOf(signal_codes, {confirmed_code:String})]['operator'],
+            (ruleset_major, ruleset_minor, classified_at)) AS operator,
+        argMax(
+            signal_parameters[indexOf(signal_codes, {declared_code:String})]['token'],
+            (ruleset_major, ruleset_minor, classified_at)) AS crawler,
+        argMax(
+            signal_parameters[
+                if(has(signal_codes, {confirmed_code:String}),
+                   indexOf(signal_codes, {confirmed_code:String}),
+                   indexOf(signal_codes, {declared_code:String}))]['purpose'],
+            (ruleset_major, ruleset_minor, classified_at)) AS purpose
+    FROM session_classifications
+    WHERE site_id = {site_id:UUID}
+      AND started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+      AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+    GROUP BY session_key
+)
+WHERE toString(category) IN {categories:Array(String)}
+GROUP BY category, operator, crawler, purpose
+ORDER BY sessions DESC, category, operator, crawler, purpose
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001
+from_ms = 1777593600000
+to_ms = 1778198400000
+categories = ['KnownAiCrawler', 'SuspectedAiCrawler']
+confirmed_code = 'identity.confirmed_crawler'
+declared_code = 'identity.declared_crawler'

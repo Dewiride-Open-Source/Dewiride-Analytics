@@ -24,6 +24,7 @@ import {
   addSite,
   listSites,
   readActions,
+  readAiCrawlers,
   readAllPages,
   readAllTime,
   readAllTimeSeries,
@@ -67,6 +68,7 @@ import type {
 } from '@/lib/api/schemas';
 import {
   actionsKey,
+  aiCrawlersKey,
   allPagesKey,
   allTimeKey,
   allTimeSeriesKey,
@@ -727,6 +729,23 @@ export function useTrafficSeries(
   return useQuery({
     queryKey: trafficSeriesKey(siteId, window, granularity),
     queryFn: () => readTrafficSeries(siteId, window, granularity),
+    enabled,
+    retry: false,
+    staleTime: JUDGED_FRESH_FOR,
+  });
+}
+
+/**
+ * The AI crawlers a period's judged visits came from, by the company that confirmed each.
+ *
+ * Held current for as long as the breakdown, whose two kinds of AI crawler it divides up.
+ *
+ * @param enabled Whether to ask at all. A screen kept to people has nothing to ask it for.
+ */
+export function useAiCrawlers(siteId: string, window: AnalyticsWindow, enabled = true) {
+  return useQuery({
+    queryKey: aiCrawlersKey(siteId, window),
+    queryFn: () => readAiCrawlers(siteId, window),
     enabled,
     retry: false,
     staleTime: JUDGED_FRESH_FOR,

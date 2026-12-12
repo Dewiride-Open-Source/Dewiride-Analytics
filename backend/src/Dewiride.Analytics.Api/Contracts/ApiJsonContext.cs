@@ -70,6 +70,7 @@ namespace Dewiride.Analytics.Api.Contracts;
 [JsonSerializable(typeof(VisitJourneyResponse))]
 [JsonSerializable(typeof(TrafficResponse))]
 [JsonSerializable(typeof(TrafficSeriesResponse))]
+[JsonSerializable(typeof(AiCrawlersResponse))]
 [JsonSerializable(typeof(VisitsResponse))]
 [JsonSerializable(typeof(VisitFacetsResponse))]
 [JsonSerializable(typeof(CampaignsResponse))]

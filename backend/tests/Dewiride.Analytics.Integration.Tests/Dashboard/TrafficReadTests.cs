@@ -34,6 +34,20 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
 
     private const string Scanner = "python-requests/2.32.3";
 
+    private const string GptBot =
+        "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)";
+
+    private const string OaiSearchBot =
+        "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)";
+
+    private const string ClaudeBot =
+        "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)";
+
+    /// <summary>A stock browser's name, which some companies' crawlers fetch pages behind.</summary>
+    private const string StockBrowser =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+        + "Chrome/141.0.0.0 Safari/537.36";
+
     /// <summary>A zone that changes its clocks twice a year, an hour each way.</summary>
     private const string London = "Europe/London";
 
@@ -105,6 +119,60 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
             campaign.Should().BeEquivalentTo(new { Source = "google", Medium = "cpc", Name = "spring-sale", Network = "google", Visits = 1L });
             campaign.Verdicts.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
             campaigns.Untagged.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
+        }
+    }
+
+    /// <summary>
+    /// A company is named beside the visits it confirmed and nowhere else: a visit that only used a
+    /// crawler's name is counted under that name, apart from every company, and a confirmed crawler
+    /// that gave no name is still counted under its company, for what the confirmation says it is.
+    /// </summary>
+    [Fact]
+    public async Task A_Member_Sees_Which_AI_Companies_Read_Their_Site()
+    {
+        var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
+        var began = stack.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-1);
+
+        await stack.Services.GetRequiredService<IEventSink>().WriteBatchAsync(
+            [
+                Crawl(site.Id, began, "trainer", GptBot, "OpenAI"),
+                Crawl(site.Id, began.AddSeconds(5), "trainer", GptBot, "OpenAI", "/posts/hello"),
+                Crawl(site.Id, began.AddHours(1), "searcher", OaiSearchBot, "OpenAI"),
+                Crawl(site.Id, began.AddHours(2), "unnamed", StockBrowser, "Amazon"),
+                Crawl(site.Id, began.AddHours(3), "pretender", ClaudeBot, confirmedBy: null),
+                Probe(site.Id, began.AddHours(4), "/.env"),
+            ],
+            Cancellation.Token);
+
+        await using (var scope = stack.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SessionClassifier>()
+                .CatchUpAsync(new SiteRegistration(site.Id, site.Domain, site.CreatedAt.AddDays(-2), site.TimeZoneId), Cancellation.Token);
+        }
+
+        var browser = await SignedInAsync(site.Id, SiteRole.Viewer);
+
+        using (browser)
+        {
+            var response = await browser.GetAsync($"/api/sites/{site.Id}/traffic/ai-crawlers");
+
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var crawlers = await response.Content.ReadFromJsonAsync<AiCrawlersResponse>(Cancellation.Token);
+
+            crawlers.Should().NotBeNull();
+            crawlers.Companies.Should().BeEquivalentTo(
+                [
+                    new AiCompanyVisits(
+                        "OpenAI",
+                        2,
+                        3,
+                        [new AiCrawlerVisits("GPTBot", "ai-training", 1, 2), new AiCrawlerVisits("OAI-SearchBot", "ai-search", 1, 1)]),
+                    new AiCompanyVisits("Amazon", 1, 1, [new AiCrawlerVisits(string.Empty, "ai-training", 1, 1)]),
+                ],
+                options => options.WithStrictOrdering());
+            crawlers.Unconfirmed.Should().BeEquivalentTo(
+                new AiCrawlerClaims(1, 1, [new AiCrawlerVisits("ClaudeBot", "ai-training", 1, 1)]));
         }
     }
 
@@ -322,6 +390,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("traffic/series?granularity=day")]
     [InlineData("visits/facets")]
     [InlineData("campaigns")]
+    [InlineData("traffic/ai-crawlers")]
     public async Task A_Site_Somebody_Has_No_Role_On_Is_Answered_As_Though_It_Did_Not_Exist(string screen)
     {
         var mine = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -344,6 +413,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     [InlineData("traffic/series?granularity=day")]
     [InlineData("visits/facets")]
     [InlineData("campaigns")]
+    [InlineData("traffic/ai-crawlers")]
     public async Task Nobody_Signed_In_Is_Refused(string screen)
     {
         var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
@@ -1029,6 +1099,34 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
         UserAgent = Scanner,
         StatusCode = 404,
     };
+
+    /// <summary>
+    /// One page a crawler fetched, from an address the named company vouches for as its own where a
+    /// company is named, and from anywhere at all where none is.
+    /// </summary>
+    private static RawEvent Crawl(
+        Guid siteId,
+        DateTimeOffset at,
+        string visitor,
+        string userAgent,
+        string? confirmedBy,
+        string path = "/")
+    {
+        return new RawEvent
+        {
+            EventId = Guid.CreateVersion7(at),
+            SiteId = siteId,
+            Kind = EventKind.PageView,
+            Surface = IngestSurface.CloudflareWorker,
+            ServerTimestamp = at,
+            VisitorKey = $"{visitor}-{siteId:n}",
+            Host = "example.com",
+            Path = path,
+            UserAgent = userAgent,
+            StatusCode = 200,
+            ConfirmedOperator = confirmedBy,
+        };
+    }
 
     private static async Task<VisitsResponse> ReadVisitsAsync(Browser browser, Guid siteId, string slice)
     {

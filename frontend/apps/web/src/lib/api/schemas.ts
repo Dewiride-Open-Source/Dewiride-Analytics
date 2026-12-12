@@ -882,6 +882,42 @@ export const trafficSeriesSchema = z.object({
 });
 
 /**
+ * The visits that gave one AI crawler's name.
+ *
+ * The name and purpose are the classifier's own spellings, never text a visitor wrote. A confirmed
+ * crawler may have given no name at all, and then the name is empty.
+ */
+export const aiCrawlerVisitsSchema = z.object({
+  name: z.string(),
+  purpose: z.string(),
+  visits: z.number().int(),
+  pageViews: z.number().int(),
+});
+
+/** The visits one company confirmed as its crawlers', and which of its crawlers made them. */
+export const aiCompanySchema = z.object({
+  name: z.string(),
+  visits: z.number().int(),
+  pageViews: z.number().int(),
+  crawlers: z.array(aiCrawlerVisitsSchema),
+});
+
+/**
+ * The judged visits AI crawlers made over a period: by the company that confirmed them, and apart
+ * from every company, the names used by visits nothing confirmed.
+ */
+export const aiCrawlersSchema = z.object({
+  from: timestamp,
+  to: timestamp,
+  companies: z.array(aiCompanySchema),
+  unconfirmed: z.object({
+    visits: z.number().int(),
+    pageViews: z.number().int(),
+    names: z.array(aiCrawlerVisitsSchema),
+  }),
+});
+
+/**
  * What generated a website's traffic across its whole record, month by month or year by year.
  *
  * The same table as a period's, save that a month left out — never counted, or kept before its
@@ -1194,6 +1230,9 @@ export type SignalDirection = z.infer<typeof signalDirectionSchema>;
 export type TrafficGroup = z.infer<typeof trafficGroupSchema>;
 export type Traffic = z.infer<typeof trafficSchema>;
 export type TrafficSeries = z.infer<typeof trafficSeriesSchema>;
+export type AiCrawlerVisits = z.infer<typeof aiCrawlerVisitsSchema>;
+export type AiCompany = z.infer<typeof aiCompanySchema>;
+export type AiCrawlers = z.infer<typeof aiCrawlersSchema>;
 
 /**
  * Who came, as either answer carries it: a period's, every bucket of which was counted, or all

@@ -72,6 +72,14 @@ const BUCKETS = VIEWS.map(
   (_, day) => `2026-08-${String(11 + day).padStart(2, '0')}T00:00:00+00:00`,
 );
 
+/** A week no AI crawler visited, which is every week of a website reporting only from browsers. */
+const NO_AI_CRAWLERS = {
+  from: FROM,
+  to: TO,
+  companies: [],
+  unconfirmed: { visits: 0, pageViews: 0, names: [] },
+};
+
 /** A week whose visits have not been judged yet, which is where a new website starts. */
 const NOTHING_JUDGED = {
   from: FROM,
@@ -306,9 +314,13 @@ function engineWith(
       });
     }
 
-    // Named before the breakdown, whose address it begins with.
+    // Named before the breakdown, whose address they begin with.
     if (path.includes('/traffic/series')) {
       return respondWith(200, judged);
+    }
+
+    if (path.includes('/traffic/ai-crawlers')) {
+      return respondWith(200, NO_AI_CRAWLERS);
     }
 
     if (path.includes('/traffic')) {

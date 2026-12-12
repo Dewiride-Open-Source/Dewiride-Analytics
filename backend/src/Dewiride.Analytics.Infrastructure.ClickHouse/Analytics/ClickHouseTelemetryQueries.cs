@@ -558,6 +558,40 @@ internal sealed class ClickHouseTelemetryQueries(IClickHouseClient client, Keepi
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The company is kept only on a confirmed row. The statement reads it from the confirmation,
+    /// which a claimed visit does not have, so the guard restates in the type what the statement
+    /// already does rather than deciding anything of its own.
+    /// </remarks>
+    public async Task<IReadOnlyList<AiCrawlerVisitsRow>> GetAiCrawlerVisitsAsync(
+        TenantScope scope,
+        AiCrawlerVisitsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var rows = new List<AiCrawlerVisitsRow>();
+
+        await using var reader = await ExecuteAsync(
+                AnalyticsSqlCompiler.Compile(scope, query),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var confirmed = StoredNames.Categories[reader.GetString(0)] is TrafficCategory.KnownAiCrawler;
+
+            rows.Add(new AiCrawlerVisitsRow(
+                confirmed,
+                confirmed ? reader.GetString(1) : string.Empty,
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetInt64(4),
+                reader.GetInt64(5)));
+        }
+
+        return rows;
+    }
+
+    /// <inheritdoc />
     public async Task<JudgedSessions> GetJudgedSessionsAsync(
         TenantScope scope,
         JudgedSessionsQuery query,

@@ -557,6 +557,7 @@ public sealed partial class AnalyticsSqlCompilerTests
             new KeptPostViewsQuery(To, PostsKeptBefore) { Population = Population.People },
             new TrafficBreakdownQuery(Window()),
             new TrafficSeriesQuery(Window(), TimeGranularity.Day),
+            new AiCrawlerVisitsQuery(Window()),
             Judged(10),
             JudgedByDetail(),
             Facets(),
@@ -1786,6 +1787,14 @@ public sealed partial class AnalyticsSqlCompilerTests
     public void Traffic_Breakdown()
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new TrafficBreakdownQuery(Window()));
+
+        Snapshot.Matches(CompiledStatementReport.Render(statement));
+    }
+
+    [Fact]
+    public void Ai_Crawler_Visits()
+    {
+        var statement = AnalyticsSqlCompiler.Compile(Scope(), new AiCrawlerVisitsQuery(Window()));
 
         Snapshot.Matches(CompiledStatementReport.Render(statement));
     }

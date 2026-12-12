@@ -11,11 +11,13 @@ import { discardResource, readResource, submitResource } from './client';
 import {
   type ActionGrouping,
   type Actions,
+  type AiCrawlers,
   type AllPages,
   type AllTime,
   type AllTimeSeries,
   type AllTimeTraffic,
   actionsSchema,
+  aiCrawlersSchema,
   allPagesSchema,
   allTimeSchema,
   allTimeSeriesSchema,
@@ -666,6 +668,17 @@ export function readTrafficSeries(
   return readResource(
     `${siteAddress(siteId)}/traffic/series?${asked}&${period(window)}`,
     trafficSeriesSchema,
+  );
+}
+
+/**
+ * The AI crawlers a period's judged visits came from: by the company that confirmed each, and apart
+ * from every company, the names used by visits nothing confirmed.
+ */
+export function readAiCrawlers(siteId: string, window: AnalyticsWindow): Promise<AiCrawlers> {
+  return readResource(
+    `${siteAddress(siteId)}/traffic/ai-crawlers?${period(window)}`,
+    aiCrawlersSchema,
   );
 }
 

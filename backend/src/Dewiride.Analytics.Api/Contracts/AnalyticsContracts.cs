@@ -427,6 +427,57 @@ public sealed record TrafficCategorySeries(
     IReadOnlyList<long> PageViews);
 
 /// <summary>
+/// The judged visits AI crawlers made over a window, by the company that confirmed each.
+/// </summary>
+/// <remarks>
+/// The confirmed and the claimed are kept in separate fields rather than told apart by a flag on
+/// each row, because they answer different questions: which companies read the website, and which
+/// names were used by visits nothing confirmed. A company appears only in the first.
+/// </remarks>
+/// <param name="From">Inclusive start of the window.</param>
+/// <param name="To">Exclusive end of the window.</param>
+/// <param name="Companies">The companies that confirmed visits as their own crawlers', busiest first.</param>
+/// <param name="Unconfirmed">The visits that gave an AI crawler's name and that nothing confirmed.</param>
+public sealed record AiCrawlersResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    IReadOnlyList<AiCompanyVisits> Companies,
+    AiCrawlerClaims Unconfirmed);
+
+/// <summary>
+/// The visits one company confirmed as its crawlers'.
+/// </summary>
+/// <param name="Name">The company.</param>
+/// <param name="Visits">How many visits.</param>
+/// <param name="PageViews">How many pages those visits asked for.</param>
+/// <param name="Crawlers">Its crawlers that came, busiest first.</param>
+public sealed record AiCompanyVisits(
+    string Name,
+    long Visits,
+    long PageViews,
+    IReadOnlyList<AiCrawlerVisits> Crawlers);
+
+/// <summary>
+/// The visits that gave one AI crawler's name.
+/// </summary>
+/// <param name="Name">The crawler's name, as its company spells it.</param>
+/// <param name="Purpose">
+/// What the crawler is for: <c>ai-training</c>, <c>ai-assistant</c> or <c>ai-search</c>, in the
+/// spelling a visit's reasons already carry it in.
+/// </param>
+/// <param name="Visits">How many visits.</param>
+/// <param name="PageViews">How many pages those visits asked for.</param>
+public sealed record AiCrawlerVisits(string Name, string Purpose, long Visits, long PageViews);
+
+/// <summary>
+/// The visits that used an AI crawler's name without anything confirming it.
+/// </summary>
+/// <param name="Visits">How many visits.</param>
+/// <param name="PageViews">How many pages those visits asked for.</param>
+/// <param name="Names">The names they gave, busiest first.</param>
+public sealed record AiCrawlerClaims(long Visits, long PageViews, IReadOnlyList<AiCrawlerVisits> Names);
+
+/// <summary>
 /// One slice of the individual judged visits over a window, newest first.
 /// </summary>
 /// <remarks>

@@ -525,8 +525,10 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
 - **Done** · AI crawler visits and pages on the breakdown; each AI visit's trail on the User
   journey list.
 - **Not started** · Most AI-crawled articles.
-- **Not started** · AI crawler requests over time.
-- **Not started** · By provider, where confirmed.
+- **Done** · AI crawler visits over time, confirmed and not confirmed apart, with the figures as a
+  table.
+- **Done** · By company, where confirmed: the AI companies card lists each company beside the visits
+  it confirmed and opens to its crawlers; names nothing confirmed are listed apart, under no company.
 - **Not started** · Content newly discovered by AI crawlers.
 - **Not started** · AI revisit frequency.
 - **Not started** · Share of the content catalogue reached by AI systems.
@@ -569,7 +571,8 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
   reverse-name check.
 - **Done** · A crawler confirmed by the name its address answers to stays confirmed when history is
   judged again under improved rules, long after its address has been deleted.
-- **Done** · Confirmed name on the visit row; an unconfirmed name marked as a claim.
+- **Done** · Confirmed name on the visit row and on Live, with the company that runs it
+  ("GPTBot · OpenAI"); an unconfirmed name marked as a claim.
 - **Not started** · Link checkers.
 - **Not started** · Security tools by name.
 - **Not started** · Internet Archive and other archive crawlers.
@@ -581,11 +584,11 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
 **7.4 AI crawlers**
 
 - **Done** · A known AI crawler kept apart from "Says it's an AI crawler" on every screen.
-- **Partly done** · Purpose — training, answering questions, AI search — appears only inside a
-  sentence on the opened visit.
+- **Partly done** · Purpose — training, answering questions, AI search — appears inside a sentence on
+  the opened visit and beside each crawler on the AI companies card.
 - **Not started** · Purpose as something you can filter and count.
 - **Not started** · AI agent browsers recognised.
-- **Not started** · AI crawlers by provider as a count.
+- **Done** · AI crawlers by company as a count, where the company confirmed them.
 
 **7.5 Network**
 

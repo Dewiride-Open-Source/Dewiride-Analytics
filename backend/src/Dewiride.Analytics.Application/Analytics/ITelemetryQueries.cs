@@ -171,6 +171,16 @@ public interface ITelemetryQueries
         TrafficSeriesQuery query,
         CancellationToken cancellationToken);
 
+    /// <summary>Returns the judged visits AI crawlers made, by who made them.</summary>
+    /// <param name="scope">Proof the caller may read this site.</param>
+    /// <param name="query">The window to count over.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>One row per company, crawler name and purpose the window held, busiest first.</returns>
+    Task<IReadOnlyList<AiCrawlerVisitsRow>> GetAiCrawlerVisitsAsync(
+        TenantScope scope,
+        AiCrawlerVisitsQuery query,
+        CancellationToken cancellationToken);
+
     /// <summary>
     /// Returns a website's whole record, month by month, with what was kept of each finished month.
     /// </summary>
@@ -455,6 +465,28 @@ public sealed record JudgedSessions(long TotalVisits, ImmutableArray<JudgedSessi
 public readonly record struct TrafficBreakdownRow(
     TrafficCategory Category,
     EvidenceStrength Strength,
+    long Sessions,
+    long PageViews);
+
+/// <summary>
+/// The visits one AI crawler made in a window, as the verdicts on them name it.
+/// </summary>
+/// <remarks>
+/// The crawler's name and purpose are the catalogue's own spellings, carried by the verdict, and
+/// never text the visitor wrote: a visit that called itself by a name the catalogue has no entry
+/// for is not an AI crawler's visit at all.
+/// </remarks>
+/// <param name="Confirmed">Whether its company confirmed these visits as its own crawler's.</param>
+/// <param name="Operator">The company that confirmed them, or empty where none did.</param>
+/// <param name="Crawler">The crawler name the visits gave.</param>
+/// <param name="Purpose">What that crawler is for, in the spelling a verdict stores it in.</param>
+/// <param name="Sessions">How many visits.</param>
+/// <param name="PageViews">How many pages those visits asked for.</param>
+public readonly record struct AiCrawlerVisitsRow(
+    bool Confirmed,
+    string Operator,
+    string Crawler,
+    string Purpose,
     long Sessions,
     long PageViews);
 

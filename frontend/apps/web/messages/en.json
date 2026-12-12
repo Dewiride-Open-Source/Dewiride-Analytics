@@ -1261,9 +1261,8 @@
       "install": {
         "title": "Install the plugin",
         "body": "In WordPress, open <ui>Plugins</ui> and choose <ui>Add Plugin</ui>. Search for <ui>Dewiride Analytics</ui>, then press <ui>Install Now</ui> and <ui>Activate</ui>.",
-        "upload": "Or download it and add it on that screen with <ui>Upload Plugin</ui>.",
-        "download": "Download",
-        "version": "Version {version}"
+        "directory": "See it on WordPress.org",
+        "newTab": "(opens in a new tab)"
       },
       "connect": {
         "title": "Connect it",

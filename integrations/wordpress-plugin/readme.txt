@@ -34,7 +34,7 @@ You need an account on [Dewiride Analytics](https://analytics.dewiride.com/), th
 4. If your theme or another plugin already carries Dewiride Analytics code you pasted earlier, remove it. The plugin adds the tag for you.
 5. To report robots too, go back to **Tracking code** → **WordPress** in Dewiride Analytics and select **Create a key for WordPress**. Paste the key into **Server key** in **Settings → Dewiride Analytics**, select **Save Changes**, then **Check connection**.
 
-If you downloaded the plugin's zip file from Dewiride Analytics instead, select **Upload Plugin** on the same screen, choose the file, select **Install Now**, then **Activate Plugin**.
+If you downloaded the plugin's zip file instead, select **Upload Plugin** on the same screen, choose the file, select **Install Now**, then **Activate Plugin**.
 
 == Frequently Asked Questions ==
 

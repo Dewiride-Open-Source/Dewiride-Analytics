@@ -72,9 +72,10 @@ runs:
       with:
         node-version: "24"
 
-    # Packaged by the same script the dashboard images run, so what is checked below is the archive
-    # people download rather than the folder it was made from. It refuses to package when a file is
-    # missing from its list or the four places that state the version disagree.
+    # Packaged by the same script the publication runs, so what is checked below is the archive
+    # WordPress's plugin directory receives rather than the folder it was made from. It refuses to
+    # package when a file is missing from its list or the three places that state the version
+    # disagree.
     - name: Package
       shell: bash
       run: node scripts/package-wordpress-plugin.mjs
@@ -83,7 +84,7 @@ runs:
     - name: Unpack
       shell: bash
       run: |
-        unzip -q frontend/apps/web/public/downloads/dewiride-analytics.zip \
+        unzip -q integrations/wordpress-plugin/dist/dewiride-analytics.zip \
           -d "$RUNNER_TEMP/wordpress-plugin"
 
     # WordPress's own Plugin Check, which the plugin directory runs on a new plugin before accepting

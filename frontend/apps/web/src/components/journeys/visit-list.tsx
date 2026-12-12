@@ -5,7 +5,7 @@ import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { ListCredits } from '@/components/dashboard/place-credit';
 import { RowFact } from '@/components/dashboard/row-fact';
-import { VerdictBadge } from '@/components/dashboard/verdict-badge';
+import { CrawlerNamed, VerdictBadge } from '@/components/dashboard/verdict-badge';
 import { VisitEvidence } from '@/components/dashboard/visit-evidence';
 import { VisitJourney } from '@/components/dashboard/visit-journey';
 import { Whereabouts, type WhereaboutsFact } from '@/components/dashboard/whereabouts';
@@ -148,9 +148,7 @@ function VisitRow({ siteId, visit, countryName, timeZoneId }: VisitRowProps) {
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <VerdictBadge category={visit.category} />
             <span className="text-xs text-foreground-muted">{strengths(visit.strength)}</span>
-            {name === null ? null : (
-              <bdi className="text-xs font-medium text-foreground">{name}</bdi>
-            )}
+            {name === null ? null : <CrawlerNamed name={name} />}
             {/*
               Written the way the "Landed on" narrowing writes it, so the row and the choice that
               found it name one page. A visit with no page recorded says nothing here rather than

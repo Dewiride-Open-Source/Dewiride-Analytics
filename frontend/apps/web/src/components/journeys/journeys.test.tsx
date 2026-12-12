@@ -1144,12 +1144,12 @@ describe('the user journey screen', () => {
    * The name is on the row only once the company behind it has vouched for the address. A name
    * any visitor can claim stays inside the opened row, beside the sentence saying it was claimed.
    */
-  it('names a crawler on the row once the name has been confirmed', async () => {
+  it('names a crawler and its company on the row once the name has been confirmed', async () => {
     engineWith(GROUPS, [VERIFIED]);
 
     show();
 
-    expect(within(await rowSaying('12 pages')).getByText('Googlebot')).toBeInTheDocument();
+    expect(within(await rowSaying('12 pages')).getByText('Googlebot · Google')).toBeInTheDocument();
   });
 
   it('shows no name for a crawler that only claimed one', async () => {
@@ -1229,7 +1229,7 @@ describe('the user journey screen', () => {
 
     const row = within(await rowSaying('12 pages'));
 
-    expect(row.getByText('Googlebot')).toBeInTheDocument();
+    expect(row.getByText('Googlebot · Google')).toBeInTheDocument();
     expect(row.queryByText(/Landed on/)).not.toBeInTheDocument();
   });
 

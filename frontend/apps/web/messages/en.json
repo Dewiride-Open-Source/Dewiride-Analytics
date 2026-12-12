@@ -409,6 +409,7 @@
       "visitors": "{count, plural, one {# visitor} other {# visitors}}",
       "views": "{count, plural, one {# view} other {# views}}",
       "direct": "Came straight here",
+      "crawlers": "Crawlers",
       "ring": "The share of visitors arriving each way.",
       "mostlyDirect": "Most visitors came straight here — typed in, bookmarked, or from an app or a message that keeps the link private.",
       "grouping": {

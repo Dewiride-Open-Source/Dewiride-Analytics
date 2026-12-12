@@ -194,7 +194,7 @@ public sealed record SourcesResponse(
 /// What the row stands for: a kind of source, the name of the site that sent the visitors, or one
 /// address that site sent them from, followed by the path of the sending page where the browser
 /// named one. Empty when the arrival named nowhere at all — which is reported rather than dropped,
-/// because on most websites it is the largest share of the audience.
+/// because on most websites it is the largest share of the audience — and on the row of crawlers.
 /// </param>
 /// <param name="Site">
 /// The sending site's name on its own: what a list of addresses is narrowed to with
@@ -210,13 +210,18 @@ public sealed record SourcesResponse(
 /// That address where there was exactly one, and otherwise empty, so a row whose name is not its
 /// address can say where its visitors came from without being opened.
 /// </param>
+/// <param name="Crawlers">
+/// Whether the row stands for the visitors judged to be crawlers, who are counted as what they were
+/// rather than by where they said they came from. Only ever on a list about everybody.
+/// </param>
 public sealed record SourceRow(
     string Source,
     string Site,
     long Visitors,
     long PageViews,
     long Addresses,
-    string OnlyAddress);
+    string OnlyAddress,
+    bool Crawlers);
 
 /// <summary>
 /// How much of a website's audience was on each kind of device over a window.

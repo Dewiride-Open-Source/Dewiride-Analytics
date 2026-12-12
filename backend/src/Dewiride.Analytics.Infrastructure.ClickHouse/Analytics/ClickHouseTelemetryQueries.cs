@@ -173,13 +173,14 @@ internal sealed class ClickHouseTelemetryQueries(IClickHouseClient client, Keepi
                 reader.GetInt64(2),
                 reader.GetInt64(3),
                 reader.GetInt64(4),
-                reader.GetString(5)));
+                reader.GetString(5),
+                reader.GetByte(6) == 1));
 
             // The same on every row, and nowhere else to read them from. A slice with nothing in
             // it returns no rows at all, and nought is the honest answer for all three.
-            totalVisitors = reader.GetInt64(6);
-            totalSources = reader.GetInt64(7);
-            mostVisitors = reader.GetInt64(8);
+            totalVisitors = reader.GetInt64(7);
+            totalSources = reader.GetInt64(8);
+            mostVisitors = reader.GetInt64(9);
         }
 
         return new SiteSources(totalVisitors, totalSources, mostVisitors, sources.DrainToImmutable());

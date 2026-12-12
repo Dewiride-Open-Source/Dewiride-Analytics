@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SiteSources } from '@/components/dashboard/site-sources';
 import type { Population } from '@/lib/analytics/people-only';
+import { softened } from '@/lib/charts/ring';
 import { type Engine, engineDoing, engineStopped, respondWith } from '@/test/engine';
-import { ringParts } from '@/test/drawing';
+import { PALETTE, ringParts } from '@/test/drawing';
 import { renderScreen } from '@/test/harness';
 
 /**
@@ -24,11 +25,51 @@ const WINDOW = { from: FROM, to: TO };
 
 /** The view the card opens on: five kinds, one of which is arrivals that named nowhere. */
 const KINDS = [
-  { source: '', site: '', visitors: 402, pageViews: 913, addresses: 0, onlyAddress: '' },
-  { source: 'search', site: '', visitors: 271, pageViews: 640, addresses: 4, onlyAddress: '' },
-  { source: 'link', site: '', visitors: 96, pageViews: 210, addresses: 3, onlyAddress: '' },
-  { source: 'social', site: '', visitors: 44, pageViews: 78, addresses: 2, onlyAddress: '' },
-  { source: 'assistant', site: '', visitors: 12, pageViews: 25, addresses: 1, onlyAddress: '' },
+  {
+    source: '',
+    site: '',
+    visitors: 402,
+    pageViews: 913,
+    addresses: 0,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: 'search',
+    site: '',
+    visitors: 271,
+    pageViews: 640,
+    addresses: 4,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: 'link',
+    site: '',
+    visitors: 96,
+    pageViews: 210,
+    addresses: 3,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: 'social',
+    site: '',
+    visitors: 44,
+    pageViews: 78,
+    addresses: 2,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: 'assistant',
+    site: '',
+    visitors: 12,
+    pageViews: 25,
+    addresses: 1,
+    onlyAddress: '',
+    crawlers: false,
+  },
 ];
 
 /**
@@ -36,7 +77,15 @@ const KINDS = [
  * is not its name, and one from a single address that is.
  */
 const SITES = [
-  { source: '', site: '', visitors: 402, pageViews: 913, addresses: 0, onlyAddress: '' },
+  {
+    source: '',
+    site: '',
+    visitors: 402,
+    pageViews: 913,
+    addresses: 0,
+    onlyAddress: '',
+    crawlers: false,
+  },
   {
     source: 'Google',
     site: 'Google',
@@ -44,6 +93,7 @@ const SITES = [
     pageViews: 640,
     addresses: 3,
     onlyAddress: '',
+    crawlers: false,
   },
   {
     source: 'news.ycombinator.com',
@@ -52,6 +102,7 @@ const SITES = [
     pageViews: 210,
     addresses: 2,
     onlyAddress: '',
+    crawlers: false,
   },
   {
     source: 'Google Classroom',
@@ -60,6 +111,7 @@ const SITES = [
     pageViews: 95,
     addresses: 1,
     onlyAddress: 'classroom.google.com',
+    crawlers: false,
   },
   {
     source: 'lobste.rs',
@@ -68,6 +120,81 @@ const SITES = [
     pageViews: 11,
     addresses: 1,
     onlyAddress: 'lobste.rs',
+    crawlers: false,
+  },
+];
+
+/**
+ * A period in which crawlers came as well, asked about everybody: they are a row of their own
+ * beside the visitors who named nowhere, both with an empty name.
+ */
+const CRAWLED = [
+  {
+    source: '',
+    site: '',
+    visitors: 402,
+    pageViews: 913,
+    addresses: 0,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: 'search',
+    site: '',
+    visitors: 271,
+    pageViews: 640,
+    addresses: 4,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: '',
+    site: '',
+    visitors: 140,
+    pageViews: 2210,
+    addresses: 0,
+    onlyAddress: '',
+    crawlers: true,
+  },
+  {
+    source: 'link',
+    site: '',
+    visitors: 96,
+    pageViews: 210,
+    addresses: 3,
+    onlyAddress: '',
+    crawlers: false,
+  },
+];
+
+/** The same period as sites. */
+const CRAWLED_SITES = [
+  {
+    source: '',
+    site: '',
+    visitors: 402,
+    pageViews: 913,
+    addresses: 0,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: 'Google',
+    site: 'Google',
+    visitors: 271,
+    pageViews: 640,
+    addresses: 3,
+    onlyAddress: '',
+    crawlers: false,
+  },
+  {
+    source: '',
+    site: '',
+    visitors: 140,
+    pageViews: 2210,
+    addresses: 0,
+    onlyAddress: '',
+    crawlers: true,
   },
 ];
 
@@ -81,6 +208,7 @@ const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
       pageViews: 450,
       addresses: 1,
       onlyAddress: 'google.com',
+      crawlers: false,
     },
     {
       source: 'google.co.in',
@@ -89,6 +217,7 @@ const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
       pageViews: 150,
       addresses: 1,
       onlyAddress: 'google.co.in',
+      crawlers: false,
     },
     {
       source: 'com.google.android.googlequicksearchbox',
@@ -97,6 +226,7 @@ const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
       pageViews: 40,
       addresses: 1,
       onlyAddress: 'com.google.android.googlequicksearchbox',
+      crawlers: false,
     },
   ],
   'news.ycombinator.com': [
@@ -107,6 +237,7 @@ const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
       pageViews: 150,
       addresses: 1,
       onlyAddress: 'news.ycombinator.com/item',
+      crawlers: false,
     },
     {
       source: 'news.ycombinator.com',
@@ -115,6 +246,7 @@ const ADDRESSES: Readonly<Record<string, readonly unknown[]>> = {
       pageViews: 60,
       addresses: 1,
       onlyAddress: 'news.ycombinator.com',
+      crawlers: false,
     },
   ],
 };
@@ -130,6 +262,7 @@ const MANY = Array.from({ length: 23 }, (_, rank) => {
     pageViews: 100 - rank,
     addresses: 1,
     onlyAddress: name,
+    crawlers: false,
   };
 });
 
@@ -141,6 +274,7 @@ const SPREAD = Array.from({ length: 14 }, (_, rank) => ({
   pageViews: 60 - rank,
   addresses: 1,
   onlyAddress: `spread.test/post-${rank + 1}`,
+  crawlers: false,
 }));
 
 function askedIn(path: string): URLSearchParams {
@@ -325,6 +459,7 @@ describe('how a website’s visitors found it', () => {
           pageViews: 9,
           addresses: 1,
           onlyAddress: '',
+          crawlers: false,
         },
       ],
       5,
@@ -394,6 +529,7 @@ describe('where a website’s visitors come from', () => {
           pageViews: 3,
           addresses: 1,
           onlyAddress: 'lobste.rs',
+          crawlers: false,
         },
       ],
       462,
@@ -427,6 +563,7 @@ describe('where a website’s visitors come from', () => {
           pageViews: 1,
           addresses: 1,
           onlyAddress: 'lobste.rs',
+          crawlers: false,
         },
       ],
       1,
@@ -444,7 +581,15 @@ describe('where a website’s visitors come from', () => {
   it('explains itself when almost everybody came straight here', async () => {
     engineWith(
       [
-        { source: '', site: '', visitors: 132, pageViews: 380, addresses: 0, onlyAddress: '' },
+        {
+          source: '',
+          site: '',
+          visitors: 132,
+          pageViews: 380,
+          addresses: 0,
+          onlyAddress: '',
+          crawlers: false,
+        },
         {
           source: 'lobste.rs',
           site: 'lobste.rs',
@@ -452,6 +597,7 @@ describe('where a website’s visitors come from', () => {
           pageViews: 5,
           addresses: 1,
           onlyAddress: 'lobste.rs',
+          crawlers: false,
         },
       ],
       134,
@@ -468,6 +614,87 @@ describe('where a website’s visitors come from', () => {
     show();
 
     await screen.findByText('Search engines');
+
+    expect(screen.queryByText(/typed in, bookmarked/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * A crawler names nowhere, so counted by how it arrived it would swell the visitors who came
+   * straight here with machinery nobody sent. It is a part of the whole on its own instead, in a
+   * weight of grey the visitors who named nowhere do not share.
+   */
+  it('counts crawlers as a part of their own rather than as visitors who came straight here', async () => {
+    engineWith(CRAWLED, 825);
+
+    show();
+
+    await screen.findByText('Crawlers');
+
+    expect(screen.getByText('Came straight here')).toBeInTheDocument();
+    expect(ringParts()).toStrictEqual([
+      { name: 'Came straight here', value: 402, itemStyle: { color: PALETTE.subtle } },
+      { name: 'Search engines', value: 271, itemStyle: { color: PALETTE.series[0] } },
+      { name: 'Crawlers', value: 140, itemStyle: { color: softened(PALETTE.subtle) } },
+      {
+        name: 'Links from other sites',
+        value: 96,
+        itemStyle: { color: softened(PALETTE.series[1]) },
+      },
+    ]);
+  });
+
+  /** Nothing sent them, so there is no address a crawler's row could open to. */
+  it('names the crawlers among the sites, as a row that does not open', async () => {
+    engineWithAll(CRAWLED, CRAWLED_SITES);
+
+    await showingSites();
+
+    expect(await screen.findByText('Crawlers')).toBeInTheDocument();
+    expect(screen.getByText('Came straight here')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Crawlers/ })).not.toBeInTheDocument();
+  });
+
+  /**
+   * The note explains people arriving by ways that carry no link. Crawlers are not people
+   * arriving, so however many there were, they are no reason to show it.
+   */
+  it('does not explain crawlers as visitors who came straight here', async () => {
+    engineWith(
+      [
+        {
+          source: '',
+          site: '',
+          visitors: 300,
+          pageViews: 1900,
+          addresses: 0,
+          onlyAddress: '',
+          crawlers: true,
+        },
+        {
+          source: '',
+          site: '',
+          visitors: 20,
+          pageViews: 41,
+          addresses: 0,
+          onlyAddress: '',
+          crawlers: false,
+        },
+        {
+          source: 'lobste.rs',
+          site: 'lobste.rs',
+          visitors: 5,
+          pageViews: 11,
+          addresses: 1,
+          onlyAddress: 'lobste.rs',
+          crawlers: false,
+        },
+      ],
+      325,
+    );
+
+    show();
+
+    await screen.findByText('Crawlers');
 
     expect(screen.queryByText(/typed in, bookmarked/)).not.toBeInTheDocument();
   });
@@ -628,6 +855,7 @@ describe('opening a site to the addresses it sent visitors from', () => {
           pageViews: 749,
           addresses: 14,
           onlyAddress: '',
+          crawlers: false,
         },
       ],
       { 'spread.test': SPREAD },

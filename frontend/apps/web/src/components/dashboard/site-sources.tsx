@@ -95,7 +95,7 @@ export function SiteSources({ siteId, window, population }: SiteSourcesProps) {
         <ul className="flex flex-col gap-0.5">
           {sources.data.sources.map((source) => (
             <SiteRow
-              key={source.source === '' ? 'direct' : source.source}
+              key={keyOf(source)}
               source={source}
               visitors={sources.data.visitors}
               mostVisitors={sources.data.mostVisitors}
@@ -153,7 +153,7 @@ function SourceKinds({ sources, visitors }: SourceKindsProps) {
   const kinds = useTranslations('dashboard.sources.kind');
 
   const named = useCallback(
-    (slice: SourceSlice) => (slice === 'direct' ? t('direct') : kinds(slice)),
+    (slice: SourceSlice) => (slice === 'direct' || slice === 'crawlers' ? t(slice) : kinds(slice)),
     [t, kinds],
   );
 
@@ -178,7 +178,7 @@ function SourceKinds({ sources, visitors }: SourceKindsProps) {
 
         return (
           <SplitRow
-            key={source.source === '' ? 'direct' : source.source}
+            key={keyOf(source)}
             fill={SOURCE_PAINTS[slice].fill}
             name={<span className="text-sm text-foreground">{named(slice)}</span>}
             detail={<Counts source={source} />}
@@ -261,6 +261,10 @@ function SiteRow({
  */
 function SiteName({ source }: { readonly source: SiteSource }) {
   const t = useTranslations('dashboard.sources');
+
+  if (source.crawlers) {
+    return <span className="text-foreground-muted">{t('crawlers')}</span>;
+  }
 
   if (source.source === '') {
     return <span className="text-foreground-muted">{t('direct')}</span>;
@@ -388,7 +392,7 @@ function Counts({ source }: { readonly source: SiteSource }) {
  * does not recognise, which is the only honest one available: it came from a link somewhere.
  * Naming it as anything more particular would be a claim nothing supports.
  */
-type SourceSlice = SourceKind | 'direct';
+type SourceSlice = SourceKind | 'direct' | 'crawlers';
 
 /** The kinds this screen has words for, so an unrecognised one cannot reach a reader raw. */
 const KINDS: readonly SourceKind[] = ['search', 'assistant', 'social', 'link'];
@@ -396,9 +400,10 @@ const KINDS: readonly SourceKind[] = ['search', 'assistant', 'social', 'link'];
 /**
  * The colour each way of arriving is drawn in.
  *
- * Two hues in two weights, and a grey for the visitors who named nowhere at all. They differ in
- * lightness as well as in colour, so the ring still divides for a reader who cannot separate the
- * hues — and every kind is named in the list beside it, behind a dot of its own.
+ * Two hues in two weights, and a grey in two for the rows nothing sent: the visitors who named
+ * nowhere at all, and the crawlers, which never name anywhere. They differ in lightness as well as
+ * in colour, so the ring still divides for a reader who cannot separate the hues — and every kind
+ * is named in the list beside it, behind a dot of its own.
  */
 const SOURCE_PAINTS: Readonly<Record<SourceSlice, SlicePaint>> = {
   search: { fill: 'bg-chart-1', colour: (palette) => palette.series[0] },
@@ -406,9 +411,14 @@ const SOURCE_PAINTS: Readonly<Record<SourceSlice, SlicePaint>> = {
   social: { fill: 'bg-chart-1/50', colour: (palette) => softened(palette.series[0]) },
   link: { fill: 'bg-chart-2/50', colour: (palette) => softened(palette.series[1]) },
   direct: { fill: 'bg-foreground-subtle', colour: (palette) => palette.subtle },
+  crawlers: { fill: 'bg-foreground-subtle/50', colour: (palette) => softened(palette.subtle) },
 };
 
 function sliceOf(source: SiteSource): SourceSlice {
+  if (source.crawlers) {
+    return 'crawlers';
+  }
+
   if (source.source === '') {
     return 'direct';
   }
@@ -421,13 +431,25 @@ function isKnownKind(value: string): value is SourceKind {
 }
 
 /**
+ * What tells one row from another on either list. The row of crawlers and the row of arrivals that
+ * named nowhere share an empty name, so neither can be keyed by its name alone.
+ */
+function keyOf(source: SiteSource): string {
+  if (source.crawlers) {
+    return 'crawlers';
+  }
+
+  return source.source === '' ? 'direct' : source.source;
+}
+
+/**
  * Whether most of a period's visitors arrived naming nowhere at all.
  *
  * Only the slice on screen is examined, and that is sufficient: sources are ordered by how many
  * visitors they sent, so one holding more than half of them is always the first row.
  */
 function mostlyDirect(sources: readonly SiteSource[], visitors: number): boolean {
-  const direct = sources.find((source) => source.source === '');
+  const direct = sources.find((source) => source.source === '' && !source.crawlers);
 
   return direct !== undefined && direct.visitors * 2 > visitors;
 }

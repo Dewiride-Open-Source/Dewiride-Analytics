@@ -3175,6 +3175,12 @@ public static class AnalyticsSqlCompiler
     /// way the list is being read.
     /// </para>
     /// <para>
+    /// Asked about everybody, a visitor the engine concluded was a crawler is a row of its own in
+    /// every grouping, and not among those whose arrival named nowhere — see
+    /// <see cref="JudgedCrawlers"/>. Its source, site and address are all set aside, so the row is
+    /// told from the one beside it by its flag alone, and no list of a site's addresses holds it.
+    /// </para>
+    /// <para>
     /// <b>One site is one row whatever address it answered on.</b> A leading <c>www.</c> is cut,
     /// and the rest is reduced to the label in front of the public suffix — so <c>google.com</c>,
     /// <c>www.google.co.in</c> and <c>search.yahoo.co.jp</c> become <c>google</c>, <c>google</c>
@@ -3204,20 +3210,22 @@ public static class AnalyticsSqlCompiler
         var source = SourceExpressions[query.Grouping];
         var sendingSite = SourceSiteExpressions[query.Grouping];
         var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var crawlers = JudgedCrawlers.Among(query.Population);
         var narrowing = query.Within is null ? string.Empty : WithinOneSource;
 
         var sql = $$"""
             WITH
                 {{SendingSites.Of(SendingSites.ThePeriod, "event_id", "kind", "surface", "path", "visitor_key", "correlation_id", "server_ts")}},
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}},
+                {{ReconciledEvents.Reconciliation}}{{kept.Following}}{{crawlers.Following}},
                 sourced AS
                 (
                     SELECT
                         visitor_key,
+                        {{crawlers.Test}} AS crawler,
                         argMinIf(sent, sent_at, tupleElement(sent, 1) != '') AS settled,
-                        tupleElement(settled, 1) AS source,
-                        tupleElement(settled, 2) AS site,
-                        tupleElement(settled, 3) AS address,
+                        if(crawler = 1, '', tupleElement(settled, 1)) AS source,
+                        if(crawler = 1, '', tupleElement(settled, 2)) AS site,
+                        if(crawler = 1, '', tupleElement(settled, 3)) AS address,
                         toInt64(sum(page_views)) AS page_views
                     FROM
                     (
@@ -3241,6 +3249,7 @@ public static class AnalyticsSqlCompiler
                 page_views,
                 addresses,
                 only_address,
+                crawler,
                 toInt64(sum(visitors) OVER ()) AS total_visitors,
                 toInt64(count() OVER ()) AS total_sources,
                 toInt64(max(visitors) OVER ()) AS most_visitors
@@ -3249,14 +3258,15 @@ public static class AnalyticsSqlCompiler
                 SELECT
                     source,
                     site,
+                    crawler,
                     toInt64(count()) AS visitors,
                     toInt64(sum(page_views)) AS page_views,
                     toInt64(uniqExactIf(address, address != '')) AS addresses,
                     if(addresses = 1, anyIf(address, address != ''), '') AS only_address
                 FROM sourced{{narrowing}}
-                GROUP BY source, site
+                GROUP BY source, site, crawler
             )
-            ORDER BY visitors DESC, source, site
+            ORDER BY visitors DESC, source, site, crawler
             LIMIT {limit:UInt32} OFFSET {offset:UInt32}
             """;
 
@@ -3271,6 +3281,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. crawlers.Parameters,
             ]);
     }
 

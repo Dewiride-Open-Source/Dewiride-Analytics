@@ -43,6 +43,8 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
     private const string ClaudeBot =
         "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)";
 
+    private const string Googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+
     /// <summary>A stock browser's name, which some companies' crawlers fetch pages behind.</summary>
     private const string StockBrowser =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -173,6 +175,64 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
                 options => options.WithStrictOrdering());
             crawlers.Unconfirmed.Should().BeEquivalentTo(
                 new AiCrawlerClaims(1, 1, [new AiCrawlerVisits("ClaudeBot", "ai-training", 1, 1)]));
+        }
+    }
+
+    /// <summary>
+    /// A crawler arrives naming nowhere, so counted by its arrival it would sit with the people who
+    /// typed the address in. Asked about everybody, the crawlers are a row of their own instead —
+    /// confirmed or not, and whatever address one of them named — while a visitor the engine judged
+    /// anything else is counted by where it arrived from, as before.
+    /// </summary>
+    [Fact]
+    public async Task A_Member_Sees_Crawlers_Apart_From_Visitors_Who_Came_Straight_In()
+    {
+        var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
+        var began = stack.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-1);
+
+        await stack.Services.GetRequiredService<IEventSink>().WriteBatchAsync(
+            [
+                Crawl(site.Id, began, "indexer", Googlebot, "Google"),
+                Crawl(site.Id, began.AddHours(1), "trainer", GptBot, "OpenAI") with
+                {
+                    Referrer = "https://spam.example/",
+                    ReferrerDomain = "spam.example",
+                },
+                Crawl(site.Id, began.AddHours(2), "pretender", ClaudeBot, confirmedBy: null),
+                Crawl(site.Id, began.AddHours(3), "typist", StockBrowser, confirmedBy: null),
+                Crawl(site.Id, began.AddHours(4), "searcher", StockBrowser, confirmedBy: null) with
+                {
+                    Referrer = "https://duckduckgo.com/",
+                    ReferrerDomain = "duckduckgo.com",
+                },
+            ],
+            Cancellation.Token);
+
+        await using (var scope = stack.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SessionClassifier>()
+                .CatchUpAsync(new SiteRegistration(site.Id, site.Domain, site.CreatedAt.AddDays(-2), site.TimeZoneId), Cancellation.Token);
+        }
+
+        var browser = await SignedInAsync(site.Id, SiteRole.Viewer);
+
+        using (browser)
+        {
+            var kinds = await ReadSourcesAsync(browser, site.Id, "grouping=kind");
+
+            kinds.Visitors.Should().Be(5);
+            kinds.Sources.Select(source => (source.Source, source.Crawlers, source.Visitors))
+                .Should().BeEquivalentTo([(string.Empty, true, 3L), ("search", false, 1L), (string.Empty, false, 1L)]);
+
+            var sites = await ReadSourcesAsync(browser, site.Id, "grouping=site");
+
+            sites.Sources.Should().ContainSingle(source => source.Crawlers)
+                .Which.Should().Match<SourceRow>(row => row.Visitors == 3 && row.Site == string.Empty && row.Addresses == 0);
+            sites.Sources.Should().NotContain(source => source.Source.Contains("spam", StringComparison.Ordinal));
+
+            var people = await ReadSourcesAsync(browser, site.Id, "grouping=kind&only=people");
+
+            people.Sources.Should().NotContain(source => source.Crawlers);
         }
     }
 
@@ -1126,6 +1186,19 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
             StatusCode = 200,
             ConfirmedOperator = confirmedBy,
         };
+    }
+
+    private static async Task<SourcesResponse> ReadSourcesAsync(Browser browser, Guid siteId, string question)
+    {
+        var response = await browser.GetAsync($"/api/sites/{siteId}/sources?{question}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var sources = await response.Content.ReadFromJsonAsync<SourcesResponse>(Cancellation.Token);
+
+        sources.Should().NotBeNull();
+
+        return sources;
     }
 
     private static async Task<VisitsResponse> ReadVisitsAsync(Browser browser, Guid siteId, string slice)

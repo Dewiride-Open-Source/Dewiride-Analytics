@@ -343,6 +343,12 @@ export const siteSourceSchema = z.object({
   addresses: z.number().int(),
   /** That address where there was exactly one, and otherwise empty. */
   onlyAddress: z.string(),
+  /**
+   * Whether the row stands for the visitors judged to be crawlers, counted as what they were rather
+   * than by where they said they came from. Only ever on a list about everybody, and its name is
+   * empty like the row of arrivals that named nowhere, so this is what tells the two apart.
+   */
+  crawlers: z.boolean(),
 });
 
 /**
@@ -354,7 +360,9 @@ export const siteSourceSchema = z.object({
  *
  * Arrivals that named nowhere are a row with an empty name rather than an absence. Typing an
  * address in, opening a bookmark and following a link from an application all look the same here,
- * and together they are usually the largest row on the list.
+ * and together they are usually the largest row on the list. Asked about everybody, the visitors
+ * judged to be crawlers are a row of their own rather than part of it, since a crawler names
+ * nowhere because nothing sent it.
  */
 export const sourcesSchema = z.object({
   from: timestamp,

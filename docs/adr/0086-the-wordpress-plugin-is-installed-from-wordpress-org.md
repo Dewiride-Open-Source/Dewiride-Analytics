@@ -10,6 +10,9 @@
 - **Revises**: [0072](0072-a-wordpress-website-is-measured-by-a-plugin-it-installs.md), whose
   decision "The dashboard hands the plugin out" is replaced by this one. The plugin it describes,
   and the rest of that record, stand.
+- **Revised by**: [0090](0090-the-dashboard-hands-the-plugin-out-while-wordpress-org-does-not.md).
+  While WordPress's plugin directory does not offer the plugin, the dashboard hands it out again,
+  as ADR 0072 decided, and this decision is suspended.
 
 ## Context
 

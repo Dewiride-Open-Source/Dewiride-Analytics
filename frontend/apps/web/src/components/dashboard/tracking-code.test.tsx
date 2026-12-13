@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { TrackingCode } from '@/components/dashboard/tracking-code';
 import type { SiteRole } from '@/lib/api/schemas';
+import { WORDPRESS_PLUGIN } from '@/lib/downloads';
 import { engineDoing, respondWith } from '@/test/engine';
 import { renderScreen } from '@/test/harness';
 
@@ -224,27 +225,25 @@ describe('the steps for a WordPress website', () => {
   });
 
   /**
-   * The plugin is installed from WordPress's own directory, so the step points at its page there
-   * rather than handing over a file, and says the page opens beside the dashboard.
+   * Served by the dashboard itself, which is the one address certain to be reachable by whoever
+   * is reading it, and labelled with the version inside the file, since it is the way the plugin is
+   * installed while WordPress's plugin directory is not offering it.
    */
-  it('links to the plugin in the directory WordPress installs it from, in a new tab', async () => {
+  it('hands over the plugin itself, and says which version it is', async () => {
     await showWordPress();
 
     const install = step(1);
-    const directory = within(install).getByRole('link', {
-      name: 'See it on WordPress.org (opens in a new tab)',
-    });
+    const download = within(install).getByRole('link', { name: 'Download' });
 
-    expect(directory).toHaveAttribute('href', 'https://wordpress.org/plugins/dewiride-analytics/');
-    expect(directory).toHaveAttribute('target', '_blank');
-    expect(directory).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(directory).not.toHaveAttribute('download');
+    expect(download).toHaveAttribute('href', '/downloads/dewiride-analytics.zip');
+    expect(download).toHaveAttribute('download');
+    expect(within(install).getByText(`Version ${WORDPRESS_PLUGIN.version}`)).toBeInTheDocument();
   });
 
   /**
    * These are followed on another screen, looking for each name in turn, so every name is the one
-   * WordPress prints there: installing from the directory and finding the plugin's settings once it
-   * is active.
+   * WordPress prints there: uploading the file, and finding the plugin's settings once it is
+   * active.
    */
   it('names each thing to press the way WordPress does', async () => {
     await showWordPress();
@@ -252,7 +251,13 @@ describe('the steps for a WordPress website', () => {
     const install = step(1);
     const connect = step(2);
 
-    for (const name of ['Plugins', 'Add Plugin', 'Dewiride Analytics', 'Install Now', 'Activate']) {
+    for (const name of [
+      'Plugins',
+      'Add Plugin',
+      'Upload Plugin',
+      'Install Now',
+      'Activate Plugin',
+    ]) {
       expect(within(install).getByText(name)).toBeInTheDocument();
     }
 
@@ -296,7 +301,7 @@ describe('the steps for a WordPress website', () => {
     await acting.click(screen.getByRole('radio', { name: 'Any website' }));
 
     expect(screen.getByRole('dialog')).toHaveTextContent(`${window.location.origin}/dw.js`);
-    expect(screen.queryByRole('link', { name: /WordPress\.org/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
   });
 
   /** Somebody who closes the panel half-way through comes back to the steps they were following. */
@@ -312,7 +317,7 @@ describe('the steps for a WordPress website', () => {
     await acting.click(screen.getByRole('button', { name: 'Open' }));
 
     expect(screen.getByRole('radio', { name: 'WordPress' })).toBeChecked();
-    expect(screen.getByRole('link', { name: /WordPress\.org/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download' })).toBeInTheDocument();
   });
 });
 

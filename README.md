@@ -126,9 +126,9 @@ and the [master plan](#master-plan) below it says what does not yet.
   `data-dw-ignore` attribute keeps any part of a page out of it altogether.
 - A tracker you paste into your own site, and an image fallback for readers whose browsers run no
   scripts. The dashboard hands you both lines with your address already filled in. On WordPress, a
-  plugin in WordPress's own plugin directory puts both on your pages for you instead: it leaves out
-  people signed in to WordPress unless you choose their role, asks the common optimisation plugins
-  to leave the tracker alone, and checks once a day that your home page reaches readers with it
+  plugin the dashboard hands you puts both on your pages for you instead: it leaves out people
+  signed in to WordPress unless you choose their role, asks the common optimisation plugins to
+  leave the tracker alone, and checks once a day that your home page reaches readers with it
   intact. Give it a server key as well and WordPress reports the crawlers, feed readers and
   scanners that reach it, through the endpoint below — on most hosts after each page has gone to
   its visitor.
@@ -360,8 +360,7 @@ up. Each line is marked with one of four states. Last reviewed 2026-11-26.
   alone, and checks daily that the home page reaches readers with it; with a server key, reports
   from WordPress itself the crawlers, AI fetchers, feed readers and scanners that never run the
   tracker, and names each page a browser opens over https so its two halves count as one visit.
-  Installed from WordPress's plugin directory; the dashboard's WordPress steps link to it and
-  create the key.
+  Downloaded from the dashboard, whose WordPress steps also create the key.
 - **Not started** · Cloudflare Worker.
 - **Not started** · Netlify edge function.
 - **Not started** · Vercel edge middleware.

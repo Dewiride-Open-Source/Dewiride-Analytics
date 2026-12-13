@@ -210,6 +210,13 @@ favicon, missing files and probes, probes and refusals asked for as an embed or 
 answered `304` and WordPress's sitemap, sign-in attempts and XML-RPC, the plugin's own requests, and
 its own header, ignored when genuine and reported when forged.
 
+WordPress runs with `WP_DEBUG` on throughout, as the WordPress.org plugin reviewers test, writing to
+a log rather than into the pages. `admin.php` signs the administrator in with WordPress's own
+cookies and opens the settings page, the Plugins screen and the privacy policy guide from the web
+server; the plugin is then deactivated and deleted, which must leave none of its settings or
+scheduled checks behind; and the run fails if anything was logged from the moment the plugin was
+activated.
+
 ```bash
 PLUGIN_DIR=/absolute/path/to/dewiride-analytics bash tests/smoke/run.sh floor
 PLUGIN_DIR=/absolute/path/to/dewiride-analytics bash tests/smoke/run.sh newest

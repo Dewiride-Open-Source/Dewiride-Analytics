@@ -29,6 +29,8 @@ readonly HOME_URL='http://wordpress'
 SERVER_KEY="dwk_$(printf 'k%.0s' $(seq 1 43))"
 readonly SERVER_KEY
 readonly BROWSER='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+# Where WordPress writes what WP_DEBUG reports, as compose.yaml configures it.
+readonly DEBUG_LOG='/var/www/html/wp-content/debug.log'
 
 case "${1:-}" in
   floor)
@@ -180,6 +182,9 @@ fi
 
 echo "WordPress $(cli wp core version) on PHP $(cli wp eval 'echo PHP_VERSION;'), theme $(cli wp eval 'echo get_stylesheet();')"
 
+# What WordPress logged while it was installed is no concern of the plugin's; from here on, every
+# notice, warning and deprecation it logs is checked at the end.
+cli rm -f "$DEBUG_LOG"
 cli wp plugin activate dewiride-analytics
 
 # The settings saved for the first time, the way the settings page saves them: through
@@ -266,6 +271,7 @@ connected="$(cli wp eval '
 verdict "Check connection finds the installation in order, and it names the website" "$connected"
 
 report "a crawler's page is reported, unnamed" reported GET /hello-world/ 200
+report "a page whose address holds escapes is reported under that address" reported GET '/caf%C3%A9/' 404
 report "a browser opening a page is sent it under a name, and reported with it" named GET /hello-world/ 200 \
   '{"Sec-Fetch-Dest":"document","Sec-Fetch-Mode":"navigate","Sec-CH-UA-Mobile":"?0"}' "$BROWSER"
 report "a browser prefetching a page is neither named nor reported" ignored GET /hello-world/ 200 \
@@ -333,6 +339,21 @@ own="$(compose exec -T -e SMOKE_KEY="$SERVER_KEY" cli wp eval '
   echo $before === $count() ? "ok" : "the site reported its own request for its home page";
 ')"
 verdict "the site's own request for its home page is not reported" "$own"
+
+verdict "the settings page, the Plugins screen and the privacy policy guide open for the administrator" \
+  "$(cli wp eval-file /smoke/admin.php)"
+
+# Taken away as an administrator takes it away: deactivated, then deleted, which runs its uninstall
+# routine. Its files stay, mounted read-only, and nothing it stored may.
+cli wp plugin deactivate dewiride-analytics >/dev/null
+cli wp plugin uninstall dewiride-analytics --skip-delete >/dev/null
+left="$(cli wp option list --search='*dewiride_analytics*' --field=option_name)$(cli wp cron event list --field=hook | grep '^dewiride_analytics' || true)"
+verdict "deleting the plugin leaves none of its settings or scheduled checks behind" "$([ -z "$left" ] && echo ok || echo "left behind: $left")"
+
+# WP-CLI is the harness's tool rather than part of WordPress, and what its own code raises — on the
+# newest PHP, deprecations in how it colours its output — is no concern of the plugin's.
+logged="$(cli sh -c "cat '$DEBUG_LOG' 2>/dev/null || true" | grep -v 'phar:///usr/local/bin/wp/' || true)"
+verdict "with WP_DEBUG on, the plugin caused no notice, warning or deprecation" "$([ -z "$logged" ] && echo ok || printf '%s' "$logged")"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures assertion(s) failed ($mode)." >&2

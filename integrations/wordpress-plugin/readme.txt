@@ -3,7 +3,7 @@ Tags: analytics, statistics, visitors, privacy, traffic
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: MIT
 License URI: https://opensource.org/license/mit
 
@@ -126,6 +126,10 @@ The plugin also loads your own home page to see whether the tag reaches visitors
 The hosted service is provided under its [terms of service](https://analytics.dewiride.com/terms) and [privacy policy](https://analytics.dewiride.com/privacy). An installation you run yourself receives everything at the address you run it on, and nothing reaches the hosted service.
 
 == Changelog ==
+
+= 1.1.1 =
+* Cleans everything it reads from a visitor's request with WordPress's own functions.
+* Tested with WordPress's debug mode on, from WordPress 6.4 to 7.2.
 
 = 1.1.0 =
 * Reports the search engines, AI crawlers, feed readers and other robots that never run the tag, from your server, once you save a server key.

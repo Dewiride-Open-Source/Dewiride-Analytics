@@ -27,17 +27,22 @@ services:
     # WordPress neither updates itself nor runs its scheduled events while the harness drives it,
     # so nothing changes underneath an assertion. It is a `local` site, as a developer's own copy
     # is, because every visitor here comes from the harness's private network, and the server's
-    # reports leave out private addresses everywhere else. The image reads these from
-    # wp-config.php on every request, which is why WP-CLI is given them as well.
+    # reports leave out private addresses everywhere else. WP_DEBUG is on, as the WordPress.org
+    # plugin reviewers test, and every notice, warning and deprecation is written to the log
+    # run.sh reads at the end rather than into the pages the checks read. The image reads these
+    # from wp-config.php on every request, which is why WP-CLI is given them as well.
     environment: &wordpress-environment
       WORDPRESS_DB_HOST: database
       WORDPRESS_DB_NAME: wordpress
       WORDPRESS_DB_USER: wordpress
       WORDPRESS_DB_PASSWORD: ${SMOKE_DATABASE_PASSWORD:?run.sh makes up the database password}
+      WORDPRESS_DEBUG: "1"
       WORDPRESS_CONFIG_EXTRA: |
         define( 'AUTOMATIC_UPDATER_DISABLED', true );
         define( 'DISABLE_WP_CRON', true );
         define( 'WP_ENVIRONMENT_TYPE', 'local' );
+        define( 'WP_DEBUG_LOG', '/var/www/html/wp-content/debug.log' );
+        define( 'WP_DEBUG_DISPLAY', false );
     volumes:
       - wordpress:/var/www/html
       - ${PLUGIN_DIR:?PLUGIN_DIR names the folder holding the plugin}:/var/www/html/wp-content/plugins/dewiride-analytics:ro

@@ -638,8 +638,8 @@ final class Request_Report_Test extends Test_Case {
 
 	/**
 	 * A request a security plugin refused before WordPress parsed it — while plugins were still
-	 * loading — is reported as the page it asked for, as it was sent; one it let through, which
-	 * never reached WordPress's front end, is not.
+	 * loading — is reported as the page it asked for; one it let through, which never reached
+	 * WordPress's front end, is not.
 	 */
 	public function test_a_request_refused_before_it_was_parsed_is_reported(): void {
 		$this->actions = array( 'sanitize_comment_cookies' => 0 );
@@ -657,7 +657,7 @@ final class Request_Report_Test extends Test_Case {
 		self::assertNotNull( $observation );
 		self::assertSame( 'https://example.com/', $observation['url'] );
 		self::assertSame( 403, $observation['statusCode'] );
-		self::assertSame( 'sqlmap/1.8 (https://sqlmap.org) \\ probe', $observation['userAgent'] );
+		self::assertSame( 'sqlmap/1.8 (https://sqlmap.org) probe', $observation['userAgent'] );
 		self::assertNull( $this->observe( 200 ) );
 	}
 

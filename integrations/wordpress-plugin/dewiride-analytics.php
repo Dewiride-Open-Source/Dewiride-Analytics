@@ -3,7 +3,7 @@
  * Plugin Name:       Dewiride Analytics
  * Plugin URI:        https://analytics.dewiride.com/docs/install#wordpress
  * Description:       Counts the people who read your site with Dewiride Analytics, and reports the search engines, AI crawlers and other robots that visit it.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Dewiride Technologies
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DEWIRIDE_ANALYTICS_VERSION', '1.1.0' );
+define( 'DEWIRIDE_ANALYTICS_VERSION', '1.1.1' );
 
 require_once __DIR__ . '/includes/class-private-host.php';
 require_once __DIR__ . '/includes/class-request-headers.php';

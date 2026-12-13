@@ -55,6 +55,8 @@ abstract class Test_Case extends TestCase {
 				return mb_check_encoding( $text, 'UTF-8' ) ? $text : '';
 			}
 		);
+		Functions\when( 'sanitize_text_field' )->alias( array( self::class, 'sanitized_text' ) );
+		Functions\when( 'sanitize_url' )->alias( array( self::class, 'sanitized_url' ) );
 		Functions\when( 'home_url' )->justReturn( 'https://example.com' );
 		Functions\when( 'is_multisite' )->justReturn( false );
 		Functions\when( 'wp_salt' )->justReturn( 'the site\'s secret keys' );
@@ -80,6 +82,35 @@ abstract class Test_Case extends TestCase {
 				return is_string( $value ) && 1 === preg_match( '/^[aO]:\d+:/', $value ) ? unserialize( $value ) : $value;
 			}
 		);
+	}
+
+	/**
+	 * Cleans text as WordPress's sanitize_text_field() is documented to: text that is not UTF-8 is
+	 * emptied, tags are stripped, each run of whitespace becomes one space, percent escapes are
+	 * dropped, and the ends are trimmed.
+	 *
+	 * @param string $text The text.
+	 */
+	public static function sanitized_text( string $text ): string {
+		if ( ! mb_check_encoding( $text, 'UTF-8' ) ) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Stands in for wp_strip_all_tags(), which is WordPress's own and not loaded here.
+		$text = (string) preg_replace( '/[\r\n\t ]+/', ' ', strip_tags( $text ) );
+		$text = (string) preg_replace( '/%[a-f0-9]{2}/i', '', $text );
+
+		return trim( (string) preg_replace( '/ +/', ' ', $text ) );
+	}
+
+	/**
+	 * Cleans an address as WordPress does: spaces become escapes, and every character an address
+	 * cannot hold is dropped.
+	 *
+	 * @param string $url The address.
+	 */
+	public static function sanitized_url( string $url ): string {
+		return (string) preg_replace( '|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\x80-\xff]|i', '', str_replace( ' ', '%20', ltrim( $url ) ) );
 	}
 
 	/**

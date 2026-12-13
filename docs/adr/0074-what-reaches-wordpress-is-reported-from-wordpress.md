@@ -58,9 +58,9 @@ A request refused before WordPress parsed it — a security plugin's firewall an
 load, as Wordfence does, or at `init` — is a page, or a sign-in on `wp-login.php` (`$pagenow`),
 unless its address is the REST API's own: the prefix, or `?rest_route=` on the site's root. Such a
 request can end before WordPress has loaded its pluggable functions, which tell who is signed in and
-open the key; the report loads them, each only where no plugin defined it first. It can also end
-before WordPress has slashed `$_SERVER` (`wp_magic_quotes()`, which `sanitize_comment_cookies`
-follows), and its headers are then read as they came.
+open the key; the report loads them, each only where no plugin defined it first. Every value has
+WordPress's slashes taken off as it is read, so a request that ended before WordPress slashed
+`$_SERVER` (`wp_magic_quotes()`) loses any backslash it held.
 
 Never the dashboard, its AJAX and `admin-post.php`, scheduled events, the REST API at its own
 addresses, or WP-CLI.
@@ -94,10 +94,17 @@ address it fetches and nobody without the site's secret keys can write: an HMAC-
 period and the one before are accepted, for that page of that site only: a value seen on its way —
 the sites of a network share their secret keys — leaves out nothing else.
 
+**Every value is cleaned as it is read**, as the WordPress.org plugin reviewers ask of anything a
+request carries: text by `sanitize_text_field()` and then of control characters, which strips the
+tags and percent escapes a scanner sometimes writes into a user agent; the path by `sanitize_url()`,
+as the no-script image reads it; the referrer, the query and a list of addresses by PHP's URL
+filter, which keeps percent escapes and drops only what no web address holds.
+
 **What a report holds.** `kind: pageview`; `url` — `home_url()`'s scheme, host and port and the path
 asked for, without query or fragment, every character a path may not hold percent-escaped — square
-brackets kept, as browsers send them, so that both halves name one path — and a stray `%` written as
-`%25`, shortened past 2,048 characters from the middle, keeping the start and the last segment;
+brackets among them, which a browser's own report keeps as they are, in paths WordPress never makes
+for a page — and a stray `%` written as `%25`, shortened past 2,048 characters from the middle,
+keeping the start and the last segment;
 `referrer` rebuilt from its scheme, host, port and path, so without a user name, password, query or
 fragment, only when it is an `http(s)` address; `ipAddress`; `userAgent` to 1,024 characters; the
 three low-entropy client hints as sent, to 256; `statusCode` and `contentType` as the response
@@ -188,10 +195,11 @@ is the IPv4 address, and brackets and ports are taken off. Two ways a site is re
   read from its right-hand end past the proxies to the first address that is not one, and only its
   last 8 KB, as much as a web server accepts in one header: each proxy appends to the end, so
   cutting a long list from its start, as other headers are cut, would keep what the visitor wrote
-  and drop what the proxies added. Nothing but control characters is taken out of it, and it is not
-  emptied for holding something that is not UTF-8 — an entry that is not an address is simply not
-  one. `Forwarded` (RFC 7239) is read by its `for=` parameters and split from its right-hand end,
-  separators inside a quoted string being part of a value: a visitor's `Host` that a proxy copies
+  and drop what the proxies added. Only what no web address holds is taken out of it — spaces,
+  control characters and bytes that are not ASCII — so it is not emptied for holding something
+  that is not UTF-8: an entry that is not an address is simply not one. `Forwarded` (RFC 7239) is
+  read by its `for=` parameters and split from its right-hand end, separators inside a quoted
+  string being part of a value: a visitor's `Host` that a proxy copies
   into `host=` cannot add an element, and a quotation mark the visitor leaves open cannot reach the
   elements the proxies wrote after it. An entry that is not an address, or a list of proxies only,
   names nobody.

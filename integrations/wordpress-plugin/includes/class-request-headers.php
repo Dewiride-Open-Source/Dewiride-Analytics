@@ -12,13 +12,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads the request's headers, and what the web server says about the request, one way for all
- * of them.
+ * Reads the request's headers, and what the web server says about the request, cleaning every
+ * value as it is read.
  *
- * Whoever sent the request wrote every header in it, so what is read is evidence, not truth, and
- * it is kept as it was written: control characters are dropped, a value that is not valid UTF-8
- * is emptied, and a value is cut to a length. Nothing else is rewritten, because what a crawler or
- * a scanner sends is what tells it apart.
+ * Whoever sent the request wrote every header in it, so what is read is evidence, not truth. Text
+ * is cleaned by `sanitize_text_field()`, which empties a value that is not valid UTF-8, and then of
+ * control characters. The path asked for is cleaned as WordPress cleans a web address. Another web
+ * address, the query, or a list of addresses a proxy wrote is cleaned by PHP's URL filter, which
+ * keeps every character a web address may hold, percent escapes among them, so that an escaped name
+ * still reads as it was sent. A value is then cut to a length.
+ *
+ * WordPress adds slashes to `$_SERVER` once plugins have loaded, and they are taken off as every
+ * value is read; a request a security plugin refused before then loses any backslash it held.
  */
 final class Request_Headers {
 
@@ -28,31 +33,50 @@ final class Request_Headers {
 	public const LONGEST = 1024;
 
 	/**
-	 * A request header by its name, or an empty string when the request did not send it.
+	 * A request header holding text, by its name, or an empty string when the request did not
+	 * send it.
 	 *
 	 * @param string $name    The header's name, such as `Sec-Fetch-Dest`.
 	 * @param int    $longest The most characters kept.
 	 */
 	public static function header( string $name, int $longest = self::LONGEST ): string {
-		return self::server( 'HTTP_' . strtoupper( str_replace( '-', '_', $name ) ), $longest );
+		return self::server( self::key( $name ), $longest );
 	}
 
 	/**
-	 * A value the web server put in `$_SERVER`, or an empty string when there is none.
+	 * Text the web server put in `$_SERVER`, or an empty string when there is none.
 	 *
 	 * @param string $key     The key, such as `REMOTE_ADDR`.
 	 * @param int    $longest The most characters kept.
 	 */
 	public static function server( string $key, int $longest = self::LONGEST ): string {
-		$raw = self::raw( $key );
-
-		if ( null === $raw ) {
+		if ( ! isset( $_SERVER[ $key ] ) || ! is_string( $_SERVER[ $key ] ) ) {
 			return '';
 		}
 
-		$value = filter_var( $raw, FILTER_UNSAFE_RAW, FILTER_FLAG_STRIP_LOW );
+		$value = (string) preg_replace( '/[\x00-\x1F\x7F]+/', '', sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) ) );
 
-		return is_string( $value ) ? mb_substr( wp_check_invalid_utf8( $value ), 0, $longest ) : '';
+		return mb_substr( trim( (string) preg_replace( '/ {2,}/', ' ', $value ) ), 0, $longest );
+	}
+
+	/**
+	 * A request header holding a web address, such as `Referer`, by its name, or an empty string
+	 * when the request did not send it.
+	 *
+	 * @param string $name    The header's name.
+	 * @param int    $longest The most characters kept.
+	 */
+	public static function web_address( string $name, int $longest ): string {
+		return (string) substr( self::url_characters( self::key( $name ) ), 0, $longest );
+	}
+
+	/**
+	 * The request's query, without its leading `?`, or an empty string when it has none.
+	 *
+	 * @param int $longest The most characters kept.
+	 */
+	public static function query( int $longest ): string {
+		return (string) substr( self::url_characters( 'QUERY_STRING' ), 0, $longest );
 	}
 
 	/**
@@ -62,21 +86,15 @@ final class Request_Headers {
 	 * Each proxy appends what it saw to the end of the list it was handed, so the end is the part
 	 * that can be believed: cutting a long list from its start, as other headers are cut, would keep
 	 * what the visitor wrote and drop what the proxies added. A list longer than the limit loses its
-	 * first entries, the cut one among them. Only control characters are dropped, and the value is
-	 * not tested as UTF-8: what is read from it is addresses, and an entry holding anything else is
-	 * simply not one, where emptying the whole list would let any visitor empty it.
+	 * first entries, the cut one among them. A character no address holds is dropped rather than
+	 * emptying the list, which would let any visitor empty it; an entry left holding anything else
+	 * is simply not an address.
 	 *
 	 * @param string $name    The header's name, such as `X-Forwarded-For`.
 	 * @param int    $longest The most bytes kept, counted from the end.
 	 */
 	public static function list_end( string $name, int $longest ): string {
-		$raw = self::raw( 'HTTP_' . strtoupper( str_replace( '-', '_', $name ) ) );
-
-		if ( null === $raw ) {
-			return '';
-		}
-
-		$value = (string) filter_var( $raw, FILTER_UNSAFE_RAW, FILTER_FLAG_STRIP_LOW );
+		$value = self::url_characters( self::key( $name ) );
 
 		if ( strlen( $value ) > $longest ) {
 			$value = (string) substr( $value, -$longest );
@@ -97,29 +115,24 @@ final class Request_Headers {
 	 * The path the request asked for, without its query or fragment, as a web address may hold
 	 * it.
 	 *
-	 * Kept as it was sent, because a probe for `/.env` or `/wp-config.php.bak` is told apart by
-	 * exactly that. Control characters are dropped, and every character a path may not hold —
-	 * bytes that are not ASCII among them — is written as a percent escape, as is a `%` that does
-	 * not start one, so the address is one any reader accepts. Square brackets are the exception:
-	 * browsers send them as they are and the tracker reports them so, and both halves must name a
-	 * page alike to count it once. A request naming a whole address rather than a path, as one
-	 * sent to a proxy does, is read for its path.
+	 * Read as WordPress cleans a web address, which keeps a probe for `/.env` or
+	 * `/wp-config.php.bak` exactly as it was sent, and is how the no-script image reads it too.
+	 * Every character a path may not hold that is left — bytes that are not ASCII and square
+	 * brackets among them — is then written as a percent escape, as is a `%` that does not start
+	 * one, so the address is one any reader accepts. A request naming a whole address rather than a
+	 * path, as one sent to a proxy does, is read for its path.
 	 */
 	public static function requested_path(): string {
-		$raw = self::raw( 'REQUEST_URI' );
-
-		if ( null === $raw ) {
-			return '/';
-		}
-
-		$requested = (string) filter_var( $raw, FILTER_UNSAFE_RAW, FILTER_FLAG_STRIP_LOW );
+		$requested = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] )
+			? sanitize_url( wp_unslash( $_SERVER['REQUEST_URI'] ) )
+			: '';
 
 		if ( 1 === preg_match( '~^[a-z][a-z0-9+.-]*://[^/?#]*~i', $requested, $authority ) ) {
 			$requested = substr( $requested, strlen( $authority[0] ) );
 		}
 
 		$path = (string) preg_replace_callback(
-			'~[^A-Za-z0-9\-._\~!$&\'()*+,;=:@/%\[\]]|%(?![0-9A-Fa-f]{2})~',
+			'~[^A-Za-z0-9\-._\~!$&\'()*+,;=:@/%]|%(?![0-9A-Fa-f]{2})~',
 			static function ( array $character ): string {
 				return rawurlencode( $character[0] );
 			},
@@ -130,24 +143,26 @@ final class Request_Headers {
 	}
 
 	/**
-	 * What `$_SERVER` holds under a key as the web server put it there, or nothing when it holds
-	 * no text there.
+	 * The `$_SERVER` key a request header is kept under.
 	 *
-	 * WordPress adds slashes to `$_SERVER`, as it does to a form's fields, once plugins have
-	 * loaded (`wp_magic_quotes()`, just before `sanitize_comment_cookies`), so from then on they are
-	 * taken off. A request a security plugin refused while plugins were still loading never got
-	 * that far, and is read as it is, or a backslash its sender wrote would be lost.
-	 *
-	 * @param string $key The key, such as `REMOTE_ADDR`.
+	 * @param string $name The header's name.
 	 */
-	private static function raw( string $key ): ?string {
+	private static function key( string $name ): string {
+		return 'HTTP_' . strtoupper( str_replace( '-', '_', $name ) );
+	}
+
+	/**
+	 * What `$_SERVER` holds under a key, keeping only the characters a web address may hold —
+	 * which drops spaces, control characters and bytes that are not ASCII — or an empty string
+	 * when it holds no text there.
+	 *
+	 * @param string $key The key, such as `QUERY_STRING`.
+	 */
+	private static function url_characters( string $key ): string {
 		if ( ! isset( $_SERVER[ $key ] ) || ! is_string( $_SERVER[ $key ] ) ) {
-			return null;
+			return '';
 		}
 
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Unslashed below once WordPress has slashed it; every caller then strips control characters and keeps the rest as evidence.
-		$value = $_SERVER[ $key ];
-
-		return did_action( 'sanitize_comment_cookies' ) > 0 ? (string) wp_unslash( $value ) : $value;
+		return (string) filter_var( wp_unslash( $_SERVER[ $key ] ), FILTER_SANITIZE_URL );
 	}
 }

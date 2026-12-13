@@ -391,7 +391,7 @@ final class Request_Report {
 	 * request, as a request for the REST API.
 	 */
 	private static function is_routed(): bool {
-		parse_str( Request_Headers::server( 'QUERY_STRING', self::LONGEST_URL ), $arguments );
+		parse_str( Request_Headers::query( self::LONGEST_URL ), $arguments );
 
 		return isset( $arguments['rest_route'] );
 	}
@@ -438,7 +438,7 @@ final class Request_Report {
 	 * something that is not a web address.
 	 */
 	private static function referrer(): string {
-		$referrer = Request_Headers::header( 'Referer', self::LONGEST_REFERRER );
+		$referrer = Request_Headers::web_address( 'Referer', self::LONGEST_REFERRER );
 		$parts    = wp_parse_url( substr( $referrer, 0, strcspn( $referrer, '?#' ) ) );
 
 		if ( ! is_array( $parts ) || ! in_array( strtolower( $parts['scheme'] ?? '' ), array( 'http', 'https' ), true ) || '' === ( $parts['host'] ?? '' ) ) {

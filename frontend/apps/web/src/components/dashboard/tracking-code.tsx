@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ListSwitch } from '@/components/dashboard/ranked-list';
@@ -10,12 +10,10 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { Dialog } from '@/components/ui/dialog';
 import { FailureNotice } from '@/components/ui/failure-notice';
 import type { ServerKey, SiteRole } from '@/lib/api/schemas';
+import { WORDPRESS_PLUGIN } from '@/lib/downloads';
 import { useCreateServerKey, useServerKeys } from '@/lib/queries/server-keys';
 import { cn } from '@/lib/styling';
 import { trackingSnippet } from '@/lib/tracker/snippet';
-
-/** The plugin's page in WordPress's own plugin directory, which WordPress installs it from. */
-const WORDPRESS_PLUGIN = 'https://wordpress.org/plugins/dewiride-analytics/';
 
 interface TrackingCodeProps {
   readonly open: boolean;
@@ -191,9 +189,10 @@ interface WordPressProps extends RouteProps {
  * to what is counted.
  *
  * Every name of something to press on the WordPress side is the one WordPress prints, so it can be
- * found on that screen by reading it off this one. The plugin comes from WordPress's own plugin
- * directory, which also brings every later version as an ordinary update; the first step links to
- * its page there, where its version and what it needs are stated by WordPress rather than here.
+ * found on that screen by reading it off this one. The plugin is the file handed over here, added
+ * with WordPress's own uploader, because WordPress's plugin directory is not offering it (ADR
+ * 0090). A copy installed this way is offered the directory's versions as ordinary updates once
+ * the directory offers the plugin again, because the plugin names no other source of updates.
  */
 function WordPress({ origin, siteId, siteDomain, children }: WordPressProps) {
   const t = useTranslations('install.wordpress');
@@ -207,17 +206,18 @@ function WordPress({ origin, siteId, siteDomain, children }: WordPressProps) {
           <p className="text-sm text-foreground-muted">
             {t.rich('install.body', { ui: interfaceLabel })}
           </p>
-          <div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <a
-              href={WORDPRESS_PLUGIN}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={WORDPRESS_PLUGIN.href}
+              download
               className={buttonStyle({ tone: 'secondary', size: 'md' })}
             >
-              {t('install.directory')}
-              <ExternalLink aria-hidden className="size-4" />{' '}
-              <span className="sr-only">{t('install.newTab')}</span>
+              <Download aria-hidden className="size-4" />
+              {t('install.download')}
             </a>
+            <span className="text-sm text-foreground-muted tabular-nums">
+              {t('install.version', { version: WORDPRESS_PLUGIN.version })}
+            </span>
           </div>
         </Step>
 

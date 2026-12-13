@@ -1303,9 +1303,9 @@
       "body": "Our WordPress plugin adds your tracking code to {site} for you.",
       "install": {
         "title": "Install the plugin",
-        "body": "In WordPress, open <ui>Plugins</ui> and choose <ui>Add Plugin</ui>. Search for <ui>Dewiride Analytics</ui>, then press <ui>Install Now</ui> and <ui>Activate</ui>.",
-        "directory": "See it on WordPress.org",
-        "newTab": "(opens in a new tab)"
+        "body": "Download the plugin. In WordPress, open <ui>Plugins</ui>, choose <ui>Add Plugin</ui>, then <ui>Upload Plugin</ui>. Choose the file you downloaded, then press <ui>Install Now</ui> and <ui>Activate Plugin</ui>.",
+        "download": "Download",
+        "version": "Version {version}"
       },
       "connect": {
         "title": "Connect it",

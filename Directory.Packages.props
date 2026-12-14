@@ -130,7 +130,7 @@
       is ever built, so nothing can be fetched or run. An upgrade has to pass the architecture test
       on where the tokenizer calls itself. MIT.
     -->
-    <PackageVersion Include="AngleSharp" Version="1.11.0" />
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
   </ItemGroup>
 
   <ItemGroup Label="Runtime infrastructure">

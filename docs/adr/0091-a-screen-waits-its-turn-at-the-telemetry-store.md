@@ -107,10 +107,11 @@ together ask thirty to forty statements at once.
 ## Measured
 
 A throwaway compose project was given 1,319,618 synthetic reports — 659,809 page views in 330,000
-visits — over the last 365 days of one website, about 2.8 times the year of the largest website on the
-hosted service. Judging, month-keeping and sitemap reading were switched off, so the dashboard's
-questions were measured alone. Readers opened the overview in Chromium, each screen asking sixteen
-questions; the store's figures are from its own `system.query_log`.
+visits — over the last 365 days of one website, about 2.8 times every report the hosted service held,
+and more than three times its largest website's. Judging, month-keeping and sitemap reading were
+switched off, so the dashboard's questions were measured alone. Readers opened the overview in
+Chromium, each screen asking sixteen questions; the store's figures are from its own
+`system.query_log`.
 
 | Store, turns                  | Range        | Readers at once | Answers refused               | Statements stopped for memory | Statement memory, median / most      | Every card filled after                                       |
 | ----------------------------- | ------------ | --------------- | ----------------------------- | ----------------------------- | ------------------------------------ | ------------------------------------------------------------- |

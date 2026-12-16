@@ -27,9 +27,9 @@ report was, once a website's server and the visitor's browser have both reported
 (`ReconciledEvents.Reconciliation`, a dozen window sorts and an `ASOF` join), and grouping the reports
 into visits (`VisitGrouping`, six more). Both are done again by every card on every opening, and
 again for the comparison window. On a long range that work is the whole cost: [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md)
-measured **All time** for a website with 2.8 times the hosted service's largest year at 8.9 seconds
-for one reader and 45 for five, with the store's turns keeping it from failing rather than making it
-quick.
+measured **All time** for a website holding 1.32 million reports, more than three times the hosted
+service's largest, at 8.9 seconds for one reader and 45 for five, with the store's turns keeping it
+from failing rather than making it quick.
 
 Yet the answer only ever changes for the newest day. Once a day's visits are over and its last
 reports have arrived, whose each report was and which visit it belongs to are settled for good. So
@@ -148,9 +148,11 @@ as the reports it was worked out from are.
 
 On a throwaway ClickHouse 26.3 store, with the statements exactly as the engine sends them, one thread
 each. The first website comes from [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md)'s
-generator: 1,319,520 synthetic reports over 365 days, about 3,600 a day and 2.8 times the hosted
-service's largest website, now under one identifier each, and 1,100 copies of them described below.
-The second has 131,000 reports a day for ten days, about a hundred times that website's day.
+generator: 1,319,520 synthetic reports over 365 days, now under one identifier each, and 1,100 copies
+of them described below. That is more than three times the 391,135 reports the hosted service's
+largest website held on 2026-12-16, but about 3,600 a day, under a third of the 12,400 a day it
+received in the first half of December. The second has 131,000 reports a day for ten days, about
+ten times that website's December day.
 
 | Website           | Work                                      | Store time                      | Memory                   |
 | ----------------- | ----------------------------------------- | ------------------------------- | ------------------------ |
@@ -164,9 +166,14 @@ The second has 131,000 reports a day for ten days, about a hundred times that we
 
 A statement's memory came to about 23 MiB plus half a MiB for every thousand reports tallied for its
 days, and less where its days share reports. `ReportsPerStatement` is therefore 200,000, which holds a
-statement near 130 MiB — about a tenth of the 1.5 GiB the shipped store allows itself — and still
-keeps a week of the hosted service's largest website in one statement. A website whose single day
-tallies more is worked out a day at a time, on its own.
+statement near 130 MiB — about a tenth of the 1.5 GiB the shipped store allows itself. A website whose
+single day tallies more is worked out a day at a time, on its own.
+
+On the hosted service, the first run after the release kept the newest 14 days of all seven websites,
+its records written between 12:27:28 and 12:27:37 UTC on 2026-12-16: 209,467 rows, the largest
+website's December in three statements of four, four and six days, tallying 150,304 to 196,255 reports
+each. The next run, five minutes later, went two weeks further back, the largest website's November a
+week to a statement.
 
 Every row kept was checked against the reports. A thousand reports stored twice and a hundred stored
 again with one column changed were each kept exactly as often as they were stored; so was every

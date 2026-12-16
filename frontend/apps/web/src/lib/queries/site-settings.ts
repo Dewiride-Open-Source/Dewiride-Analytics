@@ -17,8 +17,7 @@ import { sessionKey } from './session';
 export function useSiteSettings(siteId: string, enabled: boolean) {
   return useQuery({
     queryKey: siteSettingsKey(siteId),
-    queryFn: () => readSiteSettings(siteId),
-    retry: false,
+    queryFn: ({ signal }) => readSiteSettings(siteId, signal),
     enabled,
 
     // Never held. The settings panel has to open on the setting in force rather than the one
@@ -76,9 +75,8 @@ export function useUpdateSiteSettings(siteId: string) {
 export function useSitemapStatus(siteId: string, enabled = true) {
   return useQuery({
     queryKey: sitemapStatusKey(siteId),
-    queryFn: () => readSitemapStatus(siteId),
+    queryFn: ({ signal }) => readSitemapStatus(siteId, signal),
     enabled,
-    retry: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: (query) => askAgainIn(query.state.data),

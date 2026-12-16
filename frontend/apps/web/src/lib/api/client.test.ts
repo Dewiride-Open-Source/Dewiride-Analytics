@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { discardResource, readResource, submitResource } from '@/lib/api/client';
+import { discardResource, readResource, retryAfterMs, submitResource } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/problem';
 import {
   engineAnswering,
@@ -69,6 +69,90 @@ describe('reading from the engine', () => {
 
       await expect(readResource('/api/thing', shape)).rejects.toMatchObject({ missing: false });
     }
+  });
+
+  it('knows a busy engine, and carries how long it asked to be left', async () => {
+    engineDoing(async () =>
+      respondWith(503, { title: 'Busy', status: 503 }, { 'Retry-After': '5' }),
+    );
+
+    await expect(readResource('/api/thing', shape)).rejects.toMatchObject({
+      busy: true,
+      transient: true,
+      retryAfterMs: 5_000,
+    });
+  });
+
+  it('reads a refusal naming its own reason as that reason, not as a busy engine', async () => {
+    engineAnswering(503, {
+      title: 'The payment pages could not be opened.',
+      status: 503,
+      problems: [{ code: 'PaymentProcessorFailed', description: 'Try again in a few minutes.' }],
+    });
+
+    await expect(readResource('/api/thing', shape)).rejects.toMatchObject({
+      busy: false,
+      transient: false,
+    });
+  });
+
+  it('knows an answer lost on its way back from the engine from a failure the engine described', async () => {
+    engineDoing(async () => respondWithRubbish(500));
+
+    await expect(readResource('/api/thing', shape)).rejects.toMatchObject({
+      restarting: true,
+      transient: true,
+    });
+
+    engineAnswering(500, { title: 'Internal Server Error', status: 500 });
+
+    await expect(readResource('/api/thing', shape)).rejects.toMatchObject({
+      restarting: false,
+      transient: false,
+    });
+  });
+
+  it('hands the screen its own signal, so a question nobody waits for is abandoned', async () => {
+    const engine = engineAnswering(200, { name: 'example.com' });
+    const screen = new AbortController();
+
+    await readResource('/api/thing', shape, screen.signal);
+
+    expect(engine.first().init.signal).toBe(screen.signal);
+  });
+
+  it('passes an abandoned question on as abandoned rather than as an engine out of reach', async () => {
+    const screen = new AbortController();
+    const abandoned = new DOMException('The operation was aborted.', 'AbortError');
+
+    engineDoing(() => {
+      screen.abort();
+
+      throw abandoned;
+    });
+
+    await expect(readResource('/api/thing', shape, screen.signal)).rejects.toBe(abandoned);
+  });
+});
+
+describe('how long the engine asked to be left', () => {
+  const now = Date.parse('2026-12-16T05:00:00Z');
+
+  it('reads a number of seconds', () => {
+    expect(retryAfterMs('5', now)).toBe(5_000);
+    expect(retryAfterMs('0', now)).toBe(0);
+  });
+
+  it('reads the moment to ask again', () => {
+    expect(retryAfterMs('Wed, 16 Dec 2026 05:00:07 GMT', now)).toBe(7_000);
+    expect(retryAfterMs('Wed, 16 Dec 2026 04:59:00 GMT', now)).toBe(0);
+  });
+
+  it('reads nothing from a header that is missing, empty or not one', () => {
+    expect(retryAfterMs(null, now)).toBeNull();
+    expect(retryAfterMs('', now)).toBeNull();
+    expect(retryAfterMs('-3', now)).toBeNull();
+    expect(retryAfterMs('soon', now)).toBeNull();
   });
 });
 

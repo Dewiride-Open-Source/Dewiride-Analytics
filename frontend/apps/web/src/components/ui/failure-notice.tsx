@@ -28,6 +28,14 @@ export function FailureNotice({ error, className }: FailureNoticeProps) {
     );
   }
 
+  if (error instanceof ApiError && (error.busy || error.restarting)) {
+    return (
+      <Notice title={t('busyTitle')} className={className}>
+        {t('busyBody')}
+      </Notice>
+    );
+  }
+
   if (error instanceof ApiError && error.throttled) {
     return (
       <Notice title={t('tooManyTitle')} className={className}>

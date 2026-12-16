@@ -19,6 +19,8 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="System.Threading.RateLimiting" />
   </ItemGroup>
 
   <!--
@@ -34,7 +36,8 @@
   <!--
     How the store is reached is internal because the rest of the product asks through ports and
     never names a client. The integration suite is the exception: how long a migration is allowed to
-    run is a property of that wiring, and it can only be checked against the wiring itself.
+    run, and how the dashboard's questions take their turns at the store, are properties of that
+    wiring, and they can only be checked against the wiring itself.
   -->
   <ItemGroup>
     <InternalsVisibleTo Include="Dewiride.Analytics.Integration.Tests" />

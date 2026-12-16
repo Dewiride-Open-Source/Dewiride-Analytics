@@ -138,9 +138,8 @@ const LIVE_EVERY = 10_000;
 export function useSites(enabled = true) {
   return useQuery({
     queryKey: sitesKey,
-    queryFn: listSites,
+    queryFn: ({ signal }) => listSites(signal),
     enabled,
-    retry: false,
     staleTime: 60_000,
   });
 }
@@ -179,8 +178,7 @@ export function usePrefetchOverview() {
 function overviewQuery(siteId: string, window: AnalyticsWindow, population: Population) {
   return queryOptions({
     queryKey: overviewKey(siteId, window, population),
-    queryFn: () => readOverview(siteId, window, population),
-    retry: false,
+    queryFn: ({ signal }) => readOverview(siteId, window, population, signal),
     staleTime: FRESH_FOR,
   });
 }
@@ -203,9 +201,8 @@ export function useSeries(
 ) {
   return useQuery({
     queryKey: seriesKey(siteId, metric, window, population, granularity),
-    queryFn: () => readSeries(siteId, metric, window, population, granularity),
+    queryFn: ({ signal }) => readSeries(siteId, metric, window, population, granularity, signal),
     enabled,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -234,9 +231,8 @@ export function useAllTime(
 ) {
   return useQuery({
     queryKey: allTimeKey(siteId, timeZoneId, population),
-    queryFn: () => readAllTime(siteId, population),
+    queryFn: ({ signal }) => readAllTime(siteId, population, signal),
     enabled,
-    retry: false,
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -256,8 +252,8 @@ export function useInsights(
 ) {
   return useQuery({
     queryKey: insightsKey(site?.id, site?.timeZoneId, population),
-    queryFn: site === undefined ? skipToken : () => readInsights(site.id, population),
-    retry: false,
+    queryFn:
+      site === undefined ? skipToken : ({ signal }) => readInsights(site.id, population, signal),
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -285,13 +281,14 @@ export function useInsightsPosts(
 
   return useQuery({
     queryKey: key,
-    queryFn: listsPosts(reading) ? () => readInsightsPosts(site.id, population) : skipToken,
+    queryFn: listsPosts(reading)
+      ? ({ signal }) => readInsightsPosts(site.id, population, signal)
+      : skipToken,
     // Everything in the name but how far reading had got: the same lists, as of an earlier stage.
     placeholderData: (previous, previousQuery) =>
       previousQuery !== undefined && namedAlike(key, previousQuery.queryKey, key.length - 1)
         ? previous
         : undefined,
-    retry: false,
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -327,12 +324,13 @@ export function usePostsPage(
 
   return useQuery({
     queryKey: key,
-    queryFn: listsPosts(reading) ? () => readPostsPage(site.id, population, listing) : skipToken,
+    queryFn: listsPosts(reading)
+      ? ({ signal }) => readPostsPage(site.id, population, listing, signal)
+      : skipToken,
     placeholderData: (previous, previousQuery) =>
       previousQuery !== undefined && namedAlike(key, previousQuery.queryKey, POSTS_LIST_NAMED_BY)
         ? previous
         : undefined,
-    retry: false,
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -364,12 +362,11 @@ export function useAllPages(
 
   return useQuery({
     queryKey: key,
-    queryFn: () => readAllPages(site.id, population, listing),
+    queryFn: ({ signal }) => readAllPages(site.id, population, listing, signal),
     placeholderData: (previous, previousQuery) =>
       previousQuery !== undefined && namedAlike(key, previousQuery.queryKey, PAGES_LIST_NAMED_BY)
         ? previous
         : undefined,
-    retry: false,
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -428,8 +425,7 @@ export function usePostInsights(
     queryFn:
       site === undefined || path === null || !enabled
         ? skipToken
-        : () => readPostInsights(site.id, path, population),
-    retry: false,
+        : ({ signal }) => readPostInsights(site.id, path, population, signal),
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -452,9 +448,8 @@ export function usePostSeries(
 ) {
   return useQuery({
     queryKey: postSeriesKey(siteId, path, window, population, granularity),
-    queryFn: () => readPostSeries(siteId, path, window, population, granularity),
+    queryFn: ({ signal }) => readPostSeries(siteId, path, window, population, granularity, signal),
     enabled,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -474,9 +469,8 @@ export function useAllTimeSeries(
 ) {
   return useQuery({
     queryKey: allTimeSeriesKey(siteId, timeZoneId, metric, granularity, population),
-    queryFn: () => readAllTimeSeries(siteId, metric, granularity, population),
+    queryFn: ({ signal }) => readAllTimeSeries(siteId, metric, granularity, population, signal),
     enabled,
-    retry: false,
     staleTime: ALL_TIME_FRESH_FOR,
   });
 }
@@ -495,9 +489,8 @@ export function useAllTimeTraffic(
 ) {
   return useQuery({
     queryKey: allTimeTrafficKey(siteId, timeZoneId, granularity),
-    queryFn: () => readAllTimeTraffic(siteId, granularity),
+    queryFn: ({ signal }) => readAllTimeTraffic(siteId, granularity, signal),
     enabled,
-    retry: false,
     staleTime: JUDGED_FRESH_FOR,
   });
 }
@@ -518,9 +511,8 @@ export function usePages(
 ) {
   return useQuery({
     queryKey: pagesKey(siteId, window, population, limit, offset),
-    queryFn: () => readPages(siteId, window, population, limit, offset),
+    queryFn: ({ signal }) => readPages(siteId, window, population, limit, offset, signal),
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -541,9 +533,9 @@ export function useLocations(
 ) {
   return useQuery({
     queryKey: locationsKey(siteId, window, population, grouping, limit, offset),
-    queryFn: () => readLocations(siteId, window, population, grouping, limit, offset),
+    queryFn: ({ signal }) =>
+      readLocations(siteId, window, population, grouping, limit, offset, signal),
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -565,9 +557,9 @@ export function useSources(
 ) {
   return useQuery({
     queryKey: sourcesKey(siteId, window, population, grouping, limit, offset),
-    queryFn: () => readSources(siteId, window, population, grouping, limit, offset),
+    queryFn: ({ signal }) =>
+      readSources(siteId, window, population, grouping, limit, offset, signal),
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -588,9 +580,9 @@ export function useSourceAddresses(
 ) {
   return useQuery({
     queryKey: sourceAddressesKey(siteId, window, population, site, limit, offset),
-    queryFn: () => readSourceAddresses(siteId, window, population, site, limit, offset),
+    queryFn: ({ signal }) =>
+      readSourceAddresses(siteId, window, population, site, limit, offset, signal),
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -604,8 +596,7 @@ export function useSourceAddresses(
 export function useSourceCrawlers(siteId: string, window: AnalyticsWindow) {
   return useQuery({
     queryKey: sourceCrawlersKey(siteId, window),
-    queryFn: () => readSourceCrawlers(siteId, window),
-    retry: false,
+    queryFn: ({ signal }) => readSourceCrawlers(siteId, window, signal),
     staleTime: JUDGED_FRESH_FOR,
   });
 }
@@ -619,8 +610,7 @@ export function useSourceCrawlers(siteId: string, window: AnalyticsWindow) {
 export function useDevices(siteId: string, window: AnalyticsWindow, population: Population) {
   return useQuery({
     queryKey: devicesKey(siteId, window, population),
-    queryFn: () => readDevices(siteId, window, population),
-    retry: false,
+    queryFn: ({ signal }) => readDevices(siteId, window, population, signal),
     staleTime: FRESH_FOR,
   });
 }
@@ -642,10 +632,10 @@ export function useSoftware(
 ) {
   return useQuery({
     queryKey: softwareKey(siteId, window, population, grouping, limit, offset),
-    queryFn: () => readSoftware(siteId, window, population, grouping, limit, offset),
+    queryFn: ({ signal }) =>
+      readSoftware(siteId, window, population, grouping, limit, offset, signal),
     enabled,
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -701,10 +691,10 @@ export function useActions(
 ) {
   return useQuery({
     queryKey: actionsKey(siteId, window, population, grouping, limit, offset),
-    queryFn: () => readActions(siteId, window, population, grouping, limit, offset),
+    queryFn: ({ signal }) =>
+      readActions(siteId, window, population, grouping, limit, offset, signal),
     enabled,
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -722,9 +712,8 @@ export function useActions(
 export function useTraffic(siteId: string, window: AnalyticsWindow, enabled = true) {
   return useQuery({
     queryKey: trafficKey(siteId, window),
-    queryFn: () => readTraffic(siteId, window),
+    queryFn: ({ signal }) => readTraffic(siteId, window, signal),
     enabled,
-    retry: false,
     staleTime: JUDGED_FRESH_FOR,
   });
 }
@@ -745,9 +734,8 @@ export function useTrafficSeries(
 ) {
   return useQuery({
     queryKey: trafficSeriesKey(siteId, window, granularity),
-    queryFn: () => readTrafficSeries(siteId, window, granularity),
+    queryFn: ({ signal }) => readTrafficSeries(siteId, window, granularity, signal),
     enabled,
-    retry: false,
     staleTime: JUDGED_FRESH_FOR,
   });
 }
@@ -762,9 +750,8 @@ export function useTrafficSeries(
 export function useAiCrawlers(siteId: string, window: AnalyticsWindow, enabled = true) {
   return useQuery({
     queryKey: aiCrawlersKey(siteId, window),
-    queryFn: () => readAiCrawlers(siteId, window),
+    queryFn: ({ signal }) => readAiCrawlers(siteId, window, signal),
     enabled,
-    retry: false,
     staleTime: JUDGED_FRESH_FOR,
   });
 }
@@ -786,8 +773,7 @@ export function useVisits(
 ) {
   return useQuery({
     queryKey: visitsKey(siteId, window, limit, offset, filters),
-    queryFn: () => readVisits(siteId, window, limit, offset, filters),
-    retry: false,
+    queryFn: ({ signal }) => readVisits(siteId, window, limit, offset, filters, signal),
     placeholderData: keepPreviousData,
     staleTime: JUDGED_FRESH_FOR,
   });
@@ -806,9 +792,8 @@ export function useVisits(
 export function useFacets(siteId: string, window: AnalyticsWindow, wanted: boolean) {
   return useQuery({
     queryKey: facetsKey(siteId, window),
-    queryFn: () => readFacets(siteId, window),
+    queryFn: ({ signal }) => readFacets(siteId, window, signal),
     enabled: wanted,
-    retry: false,
     placeholderData: keepPreviousData,
     staleTime: JUDGED_FRESH_FOR,
   });
@@ -823,8 +808,7 @@ export function useFacets(siteId: string, window: AnalyticsWindow, wanted: boole
 export function useEngagement(siteId: string, window: AnalyticsWindow, population: Population) {
   return useQuery({
     queryKey: engagementKey(siteId, window, population),
-    queryFn: () => readEngagement(siteId, window, population),
-    retry: false,
+    queryFn: ({ signal }) => readEngagement(siteId, window, population, signal),
     staleTime: FRESH_FOR,
   });
 }
@@ -845,10 +829,10 @@ export function usePageEngagement(
 ) {
   return useQuery({
     queryKey: pageEngagementKey(siteId, window, population, ranking, limit, offset),
-    queryFn: () => readPageEngagement(siteId, window, population, ranking, limit, offset),
+    queryFn: ({ signal }) =>
+      readPageEngagement(siteId, window, population, ranking, limit, offset, signal),
     enabled,
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -862,8 +846,7 @@ export function usePageEngagement(
 export function useVisitTotals(siteId: string, window: AnalyticsWindow, population: Population) {
   return useQuery({
     queryKey: visitTotalsKey(siteId, window, population),
-    queryFn: () => readVisitTotals(siteId, window, population),
-    retry: false,
+    queryFn: ({ signal }) => readVisitTotals(siteId, window, population, signal),
     staleTime: FRESH_FOR,
   });
 }
@@ -884,9 +867,9 @@ export function useVisitPages(
 ) {
   return useQuery({
     queryKey: visitPagesKey(siteId, window, population, position, limit, offset),
-    queryFn: () => readVisitPages(siteId, window, population, position, limit, offset),
+    queryFn: ({ signal }) =>
+      readVisitPages(siteId, window, population, position, limit, offset, signal),
     placeholderData: keepPreviousData,
-    retry: false,
     staleTime: FRESH_FOR,
   });
 }
@@ -901,9 +884,8 @@ export function useVisitPages(
 export function useVisitJourney(siteId: string, visit: string, enabled: boolean) {
   return useQuery({
     queryKey: visitJourneyKey(siteId, visit),
-    queryFn: () => readVisitJourney(siteId, visit),
+    queryFn: ({ signal }) => readVisitJourney(siteId, visit, signal),
     enabled,
-    retry: false,
     staleTime: Infinity,
   });
 }
@@ -925,8 +907,7 @@ export function useVisitJourney(siteId: string, visit: string, enabled: boolean)
 export function useLiveTraffic(siteId: string, watching: boolean) {
   return useQuery({
     queryKey: liveKey(siteId),
-    queryFn: () => readLive(siteId),
-    retry: false,
+    queryFn: ({ signal }) => readLive(siteId, signal),
     staleTime: 0,
     refetchInterval: watching ? LIVE_EVERY : false,
     refetchOnWindowFocus: watching,
@@ -954,9 +935,8 @@ export function useLiveTraffic(siteId: string, watching: boolean) {
 export function useLiveTrail(siteId: string, visitor: string, at: string, opened: boolean) {
   return useQuery({
     queryKey: liveTrailKey(siteId, visitor, at),
-    queryFn: () => readLiveTrail(siteId, visitor, at),
+    queryFn: ({ signal }) => readLiveTrail(siteId, visitor, at, signal),
     enabled: opened,
-    retry: false,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   });

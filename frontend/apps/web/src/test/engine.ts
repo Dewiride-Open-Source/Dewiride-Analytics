@@ -78,19 +78,21 @@ export function engineDoing(answering: Answering): Engine {
 }
 
 /** Builds the smallest thing the client will accept as an answer. */
-export function respondWith(status: number, body: unknown): Response {
+export function respondWith(status: number, body: unknown, headers?: HeadersInit): Response {
   return {
     ok: status < 400,
     status,
+    headers: new Headers(headers),
     json: async () => body,
   } as unknown as Response;
 }
 
 /** Builds an answer whose body cannot be read at all. */
-export function respondWithRubbish(status: number): Response {
+export function respondWithRubbish(status: number, headers?: HeadersInit): Response {
   return {
     ok: status < 400,
     status,
+    headers: new Headers(headers),
     json: async () => {
       throw new SyntaxError('not json');
     },

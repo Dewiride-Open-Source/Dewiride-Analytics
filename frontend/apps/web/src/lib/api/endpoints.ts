@@ -117,8 +117,8 @@ const INVITATIONS = '/api/invitations';
 const CLOSURE = `${ORGANIZATION}/closure`;
 
 /** What is known before anybody has done anything: has this install an owner, and who is here. */
-export function describeSession(): Promise<Session> {
-  return readResource(SESSION, sessionSchema);
+export function describeSession(signal?: AbortSignal): Promise<Session> {
+  return readResource(SESSION, sessionSchema, signal);
 }
 
 export interface Credentials {
@@ -174,18 +174,20 @@ export function completePasswordReset(chosen: ChosenPassword, proof: string): Pr
   return discardResource(`${PASSWORD_RESET}/complete`, 'POST', proof, chosen);
 }
 
-export function listSites(): Promise<Site[]> {
-  return readResource(SITES, sitesSchema);
+export function listSites(signal?: AbortSignal): Promise<Site[]> {
+  return readResource(SITES, sitesSchema, signal);
 }
 
 export function readOverview(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
+  signal?: AbortSignal,
 ): Promise<Overview> {
   return readResource(
     `${siteAddress(siteId)}/overview?${asking(window, population)}`,
     overviewSchema,
+    signal,
   );
 }
 
@@ -195,12 +197,14 @@ export function readSeries(
   window: AnalyticsWindow,
   population: Population,
   granularity: Granularity,
+  signal?: AbortSignal,
 ): Promise<Series> {
   const asked = new URLSearchParams({ metric, granularity });
 
   return readResource(
     `${siteAddress(siteId)}/series?${asked}&${asking(window, population)}`,
     seriesSchema,
+    signal,
   );
 }
 
@@ -217,16 +221,32 @@ function ofPopulation(address: string, population: Population): string {
  *
  * No window. All time is every month the engine holds, and the engine decides which those are.
  */
-export function readAllTime(siteId: string, population: Population): Promise<AllTime> {
-  return readResource(ofPopulation(`${siteAddress(siteId)}/all-time`, population), allTimeSchema);
+export function readAllTime(
+  siteId: string,
+  population: Population,
+  signal?: AbortSignal,
+): Promise<AllTime> {
+  return readResource(
+    ofPopulation(`${siteAddress(siteId)}/all-time`, population),
+    allTimeSchema,
+    signal,
+  );
 }
 
 /**
  * What a website's whole record says, for one population: its totals, the day and the times it was
  * read most, and every month of it. No window, for the reason all time has none.
  */
-export function readInsights(siteId: string, population: Population): Promise<Insights> {
-  return readResource(ofPopulation(`${siteAddress(siteId)}/insights`, population), insightsSchema);
+export function readInsights(
+  siteId: string,
+  population: Population,
+  signal?: AbortSignal,
+): Promise<Insights> {
+  return readResource(
+    ofPopulation(`${siteAddress(siteId)}/insights`, population),
+    insightsSchema,
+    signal,
+  );
 }
 
 /**
@@ -234,10 +254,15 @@ export function readInsights(siteId: string, population: Population): Promise<In
  * newest and the one read most with their views, and the days it posted on over the last twelve
  * months. No window, for the reason all time has none.
  */
-export function readInsightsPosts(siteId: string, population: Population): Promise<InsightsPosts> {
+export function readInsightsPosts(
+  siteId: string,
+  population: Population,
+  signal?: AbortSignal,
+): Promise<InsightsPosts> {
   return readResource(
     ofPopulation(`${siteAddress(siteId)}/insights/posts`, population),
     insightsPostsSchema,
+    signal,
   );
 }
 
@@ -255,6 +280,7 @@ export function readPostsPage(
   siteId: string,
   population: Population,
   { search, order, limit, offset }: PostsListing,
+  signal?: AbortSignal,
 ): Promise<PostsPage> {
   const asked = new URLSearchParams();
 
@@ -272,6 +298,7 @@ export function readPostsPage(
   return readResource(
     `${siteAddress(siteId)}/posts?${withPopulation(asked, population)}`,
     postsPageSchema,
+    signal,
   );
 }
 
@@ -288,6 +315,7 @@ export function readAllPages(
   siteId: string,
   population: Population,
   { search, limit, offset }: PagesListing,
+  signal?: AbortSignal,
 ): Promise<AllPages> {
   const asked = new URLSearchParams();
 
@@ -301,6 +329,7 @@ export function readAllPages(
   return readResource(
     `${siteAddress(siteId)}/insights/pages?${withPopulation(asked, population)}`,
     allPagesSchema,
+    signal,
   );
 }
 
@@ -315,10 +344,11 @@ export function readPostInsights(
   siteId: string,
   path: string,
   population: Population,
+  signal?: AbortSignal,
 ): Promise<PostInsights> {
   const asked = withPopulation(new URLSearchParams({ path }), population);
 
-  return readResource(`${siteAddress(siteId)}/insights/post?${asked}`, postInsightsSchema);
+  return readResource(`${siteAddress(siteId)}/insights/post?${asked}`, postInsightsSchema, signal);
 }
 
 /**
@@ -334,12 +364,14 @@ export function readPostSeries(
   window: AnalyticsWindow,
   population: Population,
   granularity: PeriodGranularity,
+  signal?: AbortSignal,
 ): Promise<Series> {
   const asked = new URLSearchParams({ path, granularity });
 
   return readResource(
     `${siteAddress(siteId)}/insights/post/series?${asked}&${asking(window, population)}`,
     seriesSchema,
+    signal,
   );
 }
 
@@ -349,10 +381,15 @@ export function readAllTimeSeries(
   metric: SeriesMetric,
   granularity: AllTimeGranularity,
   population: Population,
+  signal?: AbortSignal,
 ): Promise<AllTimeSeries> {
   const asked = withPopulation(new URLSearchParams({ metric, granularity }), population);
 
-  return readResource(`${siteAddress(siteId)}/all-time/series?${asked}`, allTimeSeriesSchema);
+  return readResource(
+    `${siteAddress(siteId)}/all-time/series?${asked}`,
+    allTimeSeriesSchema,
+    signal,
+  );
 }
 
 /**
@@ -363,10 +400,12 @@ export function readAllTimeSeries(
 export function readAllTimeTraffic(
   siteId: string,
   granularity: AllTimeGranularity,
+  signal?: AbortSignal,
 ): Promise<AllTimeTraffic> {
   return readResource(
     `${siteAddress(siteId)}/all-time/traffic/series?${new URLSearchParams({ granularity })}`,
     allTimeTrafficSchema,
+    signal,
   );
 }
 
@@ -383,12 +422,14 @@ export function readPages(
   population: Population,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<Pages> {
   const asked = new URLSearchParams({ limit: String(limit), offset: String(offset) });
 
   return readResource(
     `${siteAddress(siteId)}/pages?${asked}&${asking(window, population)}`,
     pagesSchema,
+    signal,
   );
 }
 
@@ -405,6 +446,7 @@ export function readLocations(
   grouping: LocationGrouping,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<Locations> {
   const asked = new URLSearchParams({
     grouping,
@@ -415,6 +457,7 @@ export function readLocations(
   return readResource(
     `${siteAddress(siteId)}/locations?${asked}&${asking(window, population)}`,
     locationsSchema,
+    signal,
   );
 }
 
@@ -431,6 +474,7 @@ export function readSources(
   grouping: SourceListing,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<Sources> {
   const asked = new URLSearchParams({
     grouping,
@@ -441,6 +485,7 @@ export function readSources(
   return readResource(
     `${siteAddress(siteId)}/sources?${asked}&${asking(window, population)}`,
     sourcesSchema,
+    signal,
   );
 }
 
@@ -458,6 +503,7 @@ export function readSourceAddresses(
   site: string,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<Sources> {
   const asked = new URLSearchParams({
     grouping: 'address',
@@ -469,6 +515,7 @@ export function readSourceAddresses(
   return readResource(
     `${siteAddress(siteId)}/sources?${asked}&${asking(window, population)}`,
     sourcesSchema,
+    signal,
   );
 }
 
@@ -481,10 +528,12 @@ export function readSourceAddresses(
 export function readSourceCrawlers(
   siteId: string,
   window: AnalyticsWindow,
+  signal?: AbortSignal,
 ): Promise<SourceCrawlers> {
   return readResource(
     `${siteAddress(siteId)}/sources/crawlers?${period(window)}`,
     sourceCrawlersSchema,
+    signal,
   );
 }
 
@@ -498,10 +547,12 @@ export function readDevices(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
+  signal?: AbortSignal,
 ): Promise<Devices> {
   return readResource(
     `${siteAddress(siteId)}/devices?${asking(window, population)}`,
     devicesSchema,
+    signal,
   );
 }
 
@@ -518,6 +569,7 @@ export function readSoftware(
   grouping: SoftwareGrouping,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<Software> {
   const asked = new URLSearchParams({
     grouping,
@@ -528,6 +580,7 @@ export function readSoftware(
   return readResource(
     `${siteAddress(siteId)}/software?${asked}&${asking(window, population)}`,
     softwareSchema,
+    signal,
   );
 }
 
@@ -544,6 +597,7 @@ export function readActions(
   grouping: ActionGrouping,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<Actions> {
   const asked = new URLSearchParams({
     grouping,
@@ -554,6 +608,7 @@ export function readActions(
   return readResource(
     `${siteAddress(siteId)}/actions?${asked}&${asking(window, population)}`,
     actionsSchema,
+    signal,
   );
 }
 
@@ -579,8 +634,8 @@ export function removeSite(siteId: string, proof: string): Promise<void> {
 }
 
 /** Everything about one website that its owner decides. */
-export function readSiteSettings(siteId: string): Promise<SiteSettings> {
-  return readResource(`${siteAddress(siteId)}/settings`, siteSettingsSchema);
+export function readSiteSettings(siteId: string, signal?: AbortSignal): Promise<SiteSettings> {
+  return readResource(`${siteAddress(siteId)}/settings`, siteSettingsSchema, signal);
 }
 
 /**
@@ -618,8 +673,8 @@ export function updateSiteSettings(
  * Asked apart from the settings because it moves on its own: nothing about the website changes while
  * its pages are being read, and the screen watching them has no reason to ask for the rest again.
  */
-export function readSitemapStatus(siteId: string): Promise<SitemapStatus> {
-  return readResource(`${siteAddress(siteId)}/sitemap`, sitemapStatusSchema);
+export function readSitemapStatus(siteId: string, signal?: AbortSignal): Promise<SitemapStatus> {
+  return readResource(`${siteAddress(siteId)}/sitemap`, sitemapStatusSchema, signal);
 }
 
 /**
@@ -632,10 +687,12 @@ export function readEngagement(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
+  signal?: AbortSignal,
 ): Promise<Engagement> {
   return readResource(
     `${siteAddress(siteId)}/engagement?${asking(window, population)}`,
     engagementSchema,
+    signal,
   );
 }
 
@@ -652,6 +709,7 @@ export function readPageEngagement(
   ranking: EngagementRanking,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<PageEngagement> {
   const asked = new URLSearchParams({
     ranking,
@@ -662,12 +720,17 @@ export function readPageEngagement(
   return readResource(
     `${siteAddress(siteId)}/engagement/pages?${asked}&${asking(window, population)}`,
     pageEngagementSchema,
+    signal,
   );
 }
 
 /** Judged visits over a period, grouped by what generated them. */
-export function readTraffic(siteId: string, window: AnalyticsWindow): Promise<Traffic> {
-  return readResource(`${siteAddress(siteId)}/traffic?${period(window)}`, trafficSchema);
+export function readTraffic(
+  siteId: string,
+  window: AnalyticsWindow,
+  signal?: AbortSignal,
+): Promise<Traffic> {
+  return readResource(`${siteAddress(siteId)}/traffic?${period(window)}`, trafficSchema, signal);
 }
 
 /**
@@ -680,12 +743,14 @@ export function readTrafficSeries(
   siteId: string,
   window: AnalyticsWindow,
   granularity: Granularity,
+  signal?: AbortSignal,
 ): Promise<TrafficSeries> {
   const asked = new URLSearchParams({ granularity });
 
   return readResource(
     `${siteAddress(siteId)}/traffic/series?${asked}&${period(window)}`,
     trafficSeriesSchema,
+    signal,
   );
 }
 
@@ -693,10 +758,15 @@ export function readTrafficSeries(
  * The AI crawlers a period's judged visits came from: by the company that confirmed each, and apart
  * from every company, the names used by visits nothing confirmed.
  */
-export function readAiCrawlers(siteId: string, window: AnalyticsWindow): Promise<AiCrawlers> {
+export function readAiCrawlers(
+  siteId: string,
+  window: AnalyticsWindow,
+  signal?: AbortSignal,
+): Promise<AiCrawlers> {
   return readResource(
     `${siteAddress(siteId)}/traffic/ai-crawlers?${period(window)}`,
     aiCrawlersSchema,
+    signal,
   );
 }
 
@@ -716,13 +786,18 @@ export function readVisits(
   limit: number,
   offset: number,
   filters: JourneyFilters = EVERY_JOURNEY,
+  signal?: AbortSignal,
 ): Promise<Visits> {
   const asked = narrowingParams(filters);
 
   asked.set('limit', String(limit));
   asked.set('offset', String(offset));
 
-  return readResource(`${siteAddress(siteId)}/visits?${asked}&${period(window)}`, visitsSchema);
+  return readResource(
+    `${siteAddress(siteId)}/visits?${asked}&${period(window)}`,
+    visitsSchema,
+    signal,
+  );
 }
 
 /**
@@ -732,8 +807,16 @@ export function readVisits(
  * of options that changed shape with every press would cost a fresh reading of the period each
  * time, and the figure beside a value would be describing a list nobody had asked for yet.
  */
-export function readFacets(siteId: string, window: AnalyticsWindow): Promise<VisitFacets> {
-  return readResource(`${siteAddress(siteId)}/visits/facets?${period(window)}`, visitFacetsSchema);
+export function readFacets(
+  siteId: string,
+  window: AnalyticsWindow,
+  signal?: AbortSignal,
+): Promise<VisitFacets> {
+  return readResource(
+    `${siteAddress(siteId)}/visits/facets?${period(window)}`,
+    visitFacetsSchema,
+    signal,
+  );
 }
 
 /**
@@ -746,10 +829,12 @@ export function readVisitTotals(
   siteId: string,
   window: AnalyticsWindow,
   population: Population,
+  signal?: AbortSignal,
 ): Promise<VisitTotals> {
   return readResource(
     `${siteAddress(siteId)}/visits/totals?${asking(window, population)}`,
     visitTotalsSchema,
+    signal,
   );
 }
 
@@ -766,6 +851,7 @@ export function readVisitPages(
   position: VisitPosition,
   limit: number,
   offset: number,
+  signal?: AbortSignal,
 ): Promise<VisitPages> {
   const asked = new URLSearchParams({
     position,
@@ -776,6 +862,7 @@ export function readVisitPages(
   return readResource(
     `${siteAddress(siteId)}/visits/pages?${asked}&${asking(window, population)}`,
     visitPagesSchema,
+    signal,
   );
 }
 
@@ -785,10 +872,15 @@ export function readVisitPages(
  * No period: a visit's identity already says when it began, and this is the whole of one visit
  * rather than a slice of a period.
  */
-export function readVisitJourney(siteId: string, visit: string): Promise<VisitJourney> {
+export function readVisitJourney(
+  siteId: string,
+  visit: string,
+  signal?: AbortSignal,
+): Promise<VisitJourney> {
   return readResource(
     `${siteAddress(siteId)}/visits/${encodeURIComponent(visit)}/journey`,
     visitJourneySchema,
+    signal,
   );
 }
 
@@ -799,8 +891,8 @@ export function readVisitJourney(siteId: string, visit: string): Promise<VisitJo
  * belong to the engine, so there is nothing about the present moment for a screen to name — which
  * is what lets a screen that renews itself ask the very same question every time.
  */
-export function readLive(siteId: string): Promise<Live> {
-  return readResource(`${siteAddress(siteId)}/live`, liveSchema);
+export function readLive(siteId: string, signal?: AbortSignal): Promise<Live> {
+  return readResource(`${siteAddress(siteId)}/live`, liveSchema, signal);
 }
 
 /**
@@ -812,18 +904,24 @@ export function readLive(siteId: string): Promise<Live> {
  *
  * @param at When the reading the row was drawn from was taken.
  */
-export function readLiveTrail(siteId: string, visitor: string, at: string): Promise<LiveTrail> {
+export function readLiveTrail(
+  siteId: string,
+  visitor: string,
+  at: string,
+  signal?: AbortSignal,
+): Promise<LiveTrail> {
   const asked = new URLSearchParams({ at });
 
   return readResource(
     `${siteAddress(siteId)}/live/${encodeURIComponent(visitor)}/trail?${asked}`,
     liveTrailSchema,
+    signal,
   );
 }
 
 /** The keys a website's own server may report with. */
-export function listServerKeys(siteId: string): Promise<ServerKey[]> {
-  return readResource(serverKeysAddress(siteId), serverKeysSchema);
+export function listServerKeys(siteId: string, signal?: AbortSignal): Promise<ServerKey[]> {
+  return readResource(serverKeysAddress(siteId), serverKeysSchema, signal);
 }
 
 export function createServerKey(
@@ -866,8 +964,8 @@ function asking(window: AnalyticsWindow, population: Population): URLSearchParam
 }
 
 /** The account the caller belongs to, everybody in it, and everybody who has been asked to join. */
-export function describeOrganization(): Promise<Organization> {
-  return readResource(ORGANIZATION, organizationSchema);
+export function describeOrganization(signal?: AbortSignal): Promise<Organization> {
+  return readResource(ORGANIZATION, organizationSchema, signal);
 }
 
 export function renameOrganization(name: string, proof: string): Promise<void> {

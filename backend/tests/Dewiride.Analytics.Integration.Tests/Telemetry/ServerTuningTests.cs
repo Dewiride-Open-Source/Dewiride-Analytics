@@ -41,5 +41,24 @@ public sealed class ServerTuningTests(AnalyticsStackFixture stack)
             .Which["name"].Should().Be("query_log");
     }
 
+    /// <summary>
+    /// A question the engine hangs up on — its reader left, or it ran past the time a statement is
+    /// allowed — stops in the store rather than running to the end with memory the questions still
+    /// wanted could have had. The setting belongs to the profile the engine's questions run under,
+    /// so it is read back through the engine's own client.
+    /// </summary>
+    [Fact]
+    public async Task A_Read_The_Engine_Hangs_Up_On_Stops_In_The_Store()
+    {
+        var settings = await TelemetryStore.RowsAsync(
+            Client,
+            """
+            SELECT toString(getSetting('cancel_http_readonly_queries_on_client_close')) AS stops
+            """);
+
+        settings.Should().ContainSingle()
+            .Which["stops"].Should().Be("true");
+    }
+
     private IClickHouseClient Client => stack.Services.GetRequiredService<IClickHouseClient>();
 }

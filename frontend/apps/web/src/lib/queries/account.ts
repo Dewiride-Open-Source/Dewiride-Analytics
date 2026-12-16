@@ -56,8 +56,8 @@ export function useChangePassword() {
  *
  * Held for as long as the screen is open rather than re-read: an invitation does not change while
  * somebody is filling the form in, and asking twice would only be a second chance to fail. It is
- * not retried either — a link that will not do says so at once rather than after three silent
- * attempts.
+ * not retried either, whatever the answer — a link that will not do says so at once rather than
+ * after silent attempts.
  *
  * @param token The secret from the link.
  * @param enabled Whether a session has been read yet, which is what carries proof of origin.

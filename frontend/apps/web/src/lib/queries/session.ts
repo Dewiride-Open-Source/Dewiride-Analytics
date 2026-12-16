@@ -20,14 +20,15 @@ export const sessionKey = ['session'] as const;
 /**
  * Who is here, and whether this install has an owner yet.
  *
- * Every screen waits on this before deciding what to draw, so it is deliberately not retried: a
- * stopped engine should say so at once rather than after three silent attempts.
+ * Every screen waits on this before deciding what to draw. It is asked again only as every read
+ * is, when the answer was "not now", so an engine restarting for a few seconds does not put a
+ * reader in front of a screen saying it cannot be reached, while a stopped one still says so
+ * within seconds.
  */
 export function useSession() {
   return useQuery({
     queryKey: sessionKey,
-    queryFn: describeSession,
-    retry: false,
+    queryFn: ({ signal }) => describeSession(signal),
     staleTime: 60_000,
   });
 }

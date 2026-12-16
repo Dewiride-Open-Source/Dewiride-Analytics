@@ -10,8 +10,7 @@ import { sessionKey } from './session';
 export function useServerKeys(siteId: string, enabled: boolean) {
   return useQuery({
     queryKey: serverKeysKey(siteId),
-    queryFn: () => listServerKeys(siteId),
-    retry: false,
+    queryFn: ({ signal }) => listServerKeys(siteId, signal),
     enabled,
 
     // Never held. A list that shows a key somebody has just taken away is worse than a list that

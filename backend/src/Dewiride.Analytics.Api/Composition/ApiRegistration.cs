@@ -102,6 +102,7 @@ internal static class ApiRegistration
         ConfigureSerialisation(builder.Services);
 
         builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<TelemetryStoreBusyHandler>();
         builder.Services.AddOpenApi();
 
         // A value the framework itself cannot read — a date that is not one, a number that is not

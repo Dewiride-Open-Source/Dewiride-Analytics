@@ -98,12 +98,21 @@ internal static class AccountEndpoints
             .AllowAnonymous();
     }
 
+    /// <summary>
+    /// Says whether the installation has been set up and who is signed in, and notes that whoever
+    /// is has just opened the dashboard.
+    /// </summary>
+    /// <remarks>
+    /// The dashboard makes this read whenever it is opened, which makes it the one place that knows
+    /// somebody came to use the product rather than merely holding a sign-in.
+    /// </remarks>
     private static async Task<Ok<SessionResponse>> DescribeAsync(
         HttpContext context,
         IAntiforgery antiforgery,
         IInstallation installation,
         UserManager<ApplicationUser> accounts,
         IAccountClosure closure,
+        IAccountActivity activity,
         CancellationToken cancellationToken)
     {
         DoNotStore(context);
@@ -113,6 +122,11 @@ internal static class AccountEndpoints
         var user = context.User.Identity?.IsAuthenticated == true
             ? await accounts.GetUserAsync(context.User).ConfigureAwait(false)
             : null;
+
+        if (user is not null)
+        {
+            await activity.NoteAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        }
 
         return TypedResults.Ok(
             await SessionResponses.DescribeAsync(context, antiforgery, claimed, user, closure, cancellationToken)

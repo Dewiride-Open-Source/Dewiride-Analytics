@@ -1,6 +1,8 @@
+using Dewiride.Analytics.Application.Accounts;
 using Dewiride.Analytics.Application.Ingest;
 using Dewiride.Analytics.Application.Sites;
 using Dewiride.Analytics.Extensibility;
+using Dewiride.Analytics.Infrastructure.Accounts;
 using Dewiride.Analytics.Infrastructure.Entitlements;
 using Dewiride.Analytics.Infrastructure.Ingest;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +18,8 @@ namespace Dewiride.Analytics.Community;
 /// of the free product and are registered with everything else, because an installation somebody
 /// runs themselves is reachable from the internet and needs the same lock on its door. What is
 /// settled here are the questions the two editions genuinely answer differently: whether anything
-/// is being rationed, and whether the campaign a page view arrived from is read for a report.
+/// is being rationed, whether the campaign a page view arrived from is read for a report, and
+/// whether anything notes when each person last used the dashboard.
 /// </remarks>
 public sealed class CommunityEditionModule : IEditionModule
 {
@@ -39,5 +42,8 @@ public sealed class CommunityEditionModule : IEditionModule
 
         // The campaign report is the hosted service's, so nothing here reads one.
         builder.Services.AddSingleton<ICampaignTags, NoCampaignTags>();
+
+        // So is the page showing when each person last used the dashboard, so nothing here notes it.
+        builder.Services.AddSingleton<IAccountActivity, NoAccountActivity>();
     }
 }

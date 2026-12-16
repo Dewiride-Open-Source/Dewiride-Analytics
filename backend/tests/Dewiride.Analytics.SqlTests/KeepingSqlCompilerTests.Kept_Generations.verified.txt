@@ -1,0 +1,11 @@
+﻿--- statement ---
+SELECT
+    owned_day,
+    generation
+FROM reconciled_events
+WHERE site_id = {site_id:UUID}
+GROUP BY owned_day, generation
+ORDER BY owned_day, generation
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001

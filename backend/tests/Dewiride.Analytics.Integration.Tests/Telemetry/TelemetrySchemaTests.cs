@@ -9,6 +9,7 @@ using Dewiride.Analytics.Classification;
 using Dewiride.Analytics.Domain.Sites;
 using Dewiride.Analytics.Domain.Telemetry;
 using Dewiride.Analytics.Infrastructure.ClickHouse;
+using Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 using Dewiride.Analytics.Infrastructure.ClickHouse.Health;
 using Dewiride.Analytics.Infrastructure.ClickHouse.Migrations;
 using Dewiride.Analytics.Integration.Tests.Fixtures;
@@ -258,6 +259,48 @@ public sealed class TelemetrySchemaTests(AnalyticsStackFixture stack)
         definition.Should().Contain("PARTITION BY toYYYYMM(server_ts)");
         definition.Should().Contain("ORDER BY (site_id, server_ts, event_id)");
         definition.Should().Contain("TTL toDateTime(server_ts) + toIntervalMonth(12)");
+    }
+
+    /// <summary>
+    /// A website's reports kept worked out are copies of the reports, so each goes at the instant its
+    /// report does, and they hold nothing a report would not keep that long: no address, no user agent,
+    /// and not the name a website's server gave a page, which only settles whose a report was.
+    /// </summary>
+    [Fact]
+    public async Task Kept_Activity_Expires_With_Its_Reports_And_Holds_Nothing_More()
+    {
+        var definition = await TableDefinitionAsync("reconciled_events");
+
+        definition.Should().Contain("PARTITION BY toYYYYMM(server_ts)");
+        definition.Should().Contain("ORDER BY (site_id, server_ts, event_id)");
+        definition.Should().Contain("TTL toDateTime(server_ts) + toIntervalMonth(12)");
+
+        var columns = await TelemetryStore.RowsAsync(
+            Client,
+            """
+            SELECT name
+            FROM system.columns
+            WHERE database = currentDatabase() AND table = 'reconciled_events'
+            ORDER BY position
+            """);
+
+        columns.Select(column => (string)column["name"]!)
+            .Should().Equal(KeepingSqlCompiler.Kept.Select(column => column.Column))
+            .And.NotContain(["ip_address", "user_agent", "correlation_id"]);
+    }
+
+    /// <summary>
+    /// Each kept day has one record a reader takes, the newest, and the record outlasts every row it names,
+    /// so a row still held is always named by its day's record.
+    /// </summary>
+    [Fact]
+    public async Task A_Kept_Day_Is_Read_From_Its_Newest_Record_Which_Outlasts_Its_Rows()
+    {
+        var definition = await TableDefinitionAsync("reconciled_days");
+
+        definition.Should().Contain("ENGINE = ReplacingMergeTree(kept_at)");
+        definition.Should().Contain("ORDER BY (site_id, day)");
+        definition.Should().Contain("TTL day + toIntervalMonth(13)");
     }
 
     /// <summary>

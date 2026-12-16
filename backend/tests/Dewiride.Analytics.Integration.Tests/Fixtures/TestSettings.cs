@@ -1,5 +1,6 @@
 using Dewiride.Analytics.Application.Consolidation;
 using Dewiride.Analytics.Application.Dashboard;
+using Dewiride.Analytics.Application.Keeping;
 using Dewiride.Analytics.Application.Sessions;
 using Dewiride.Analytics.Infrastructure.Crawlers;
 using Dewiride.Analytics.Infrastructure.Posts;
@@ -45,6 +46,15 @@ internal static class TestSettings
     /// </remarks>
     public static readonly string BackgroundConsolidation =
         $"{ConsolidationOptions.SectionName}:{nameof(ConsolidationOptions.Enabled)}";
+
+    /// <summary>Whether the engine works out and keeps each website's settled days on a timer.</summary>
+    /// <remarks>
+    /// Switched off in every host, on the same terms as counting months: the tests about keeping days
+    /// drive the same code directly, and a run on its own schedule would write and clear kept days in
+    /// the middle of them.
+    /// </remarks>
+    public static readonly string BackgroundKeeping =
+        $"{ActivityKeepingOptions.SectionName}:{nameof(ActivityKeepingOptions.Enabled)}";
 
     /// <summary>Whether the engine asks a name server whose crawler an address belongs to.</summary>
     /// <remarks>

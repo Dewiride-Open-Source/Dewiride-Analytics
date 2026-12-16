@@ -3,6 +3,7 @@ using ClickHouse.Driver.ADO;
 using Dewiride.Analytics.Application.Abstractions;
 using Dewiride.Analytics.Application.Analytics;
 using Dewiride.Analytics.Application.Consolidation;
+using Dewiride.Analytics.Application.Keeping;
 using Dewiride.Analytics.Application.Sessions;
 using Dewiride.Analytics.Application.Telemetry;
 using Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
@@ -152,6 +153,12 @@ public static class ClickHouseRegistration
         builder.Services.AddSingleton<IMonthConsolidation>(provider => new ClickHouseMonthConsolidation(
             provider.GetRequiredKeyedService<IClickHouseClient>(ConsolidationClientKey),
             provider.GetRequiredService<KeepingOrigin>()));
+
+        // Keeping days worked out shares that client: both read a long stretch of reports in the
+        // background, one thread at a time, and are allowed the same quarter of an hour a statement.
+        builder.Services.AddSingleton<IActivityKeeper>(provider => new ClickHouseActivityKeeper(
+            provider.GetRequiredKeyedService<IClickHouseClient>(ConsolidationClientKey),
+            provider.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<ISessionSource, ClickHouseSessionSource>();
         builder.Services.AddSingleton<IClassificationStore, ClickHouseClassificationStore>();
         builder.Services.AddSingleton<INameConfirmationStore, ClickHouseNameConfirmationStore>();

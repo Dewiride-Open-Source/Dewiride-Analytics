@@ -349,7 +349,7 @@ internal sealed class ClickHouseMonthConsolidation(IClickHouseClient client, Kee
     /// The store gathers small writes from many callers before it commits them, and a write it was still
     /// holding when the process stopped would be a month nobody knows was never kept.
     /// </remarks>
-    private static InsertOptions Waited() =>
+    internal static InsertOptions Waited() =>
         new()
         {
             CustomSettings = new Dictionary<string, object>(StringComparer.Ordinal)

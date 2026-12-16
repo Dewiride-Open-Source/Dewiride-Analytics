@@ -192,6 +192,29 @@ public sealed class TelemetryPurgeTests(AnalyticsStackFixture stack)
         (await KeptPageMonths.WrittenAsync(stack, staying.Id)).Should().Be(1);
     }
 
+    /// <summary>
+    /// A website's days kept worked out are copies of its reports, so removing the website deletes them
+    /// and the record of each day with everything else it had — and those of that website alone.
+    /// </summary>
+    [Fact]
+    public async Task The_Days_Kept_For_A_Site_Go_With_It_And_Nobody_Elses_Do()
+    {
+        var going = await ControlPlaneSeed.AddSiteAsync(stack, domain: $"{Guid.NewGuid():n}.example.com");
+        var staying = await ControlPlaneSeed.AddSiteAsync(stack, domain: $"{Guid.NewGuid():n}.example.com");
+        var visited = Yesterday.AddDays(-4);
+
+        await WriteAsync(Page(going.Id, visited, "visitor-a", "/"), Page(staying.Id, visited, "visitor-a", "/"));
+        await KeptActivity.CatchUpAsync(stack, going, verify: true);
+        await KeptActivity.CatchUpAsync(stack, staying, verify: true);
+
+        await PurgeAsync(going.Id);
+
+        (await KeptActivity.GenerationsAsync(stack, going.Id)).Should().BeEmpty();
+        (await KeptActivity.RecordsAsync(stack, going.Id)).Should().BeEmpty();
+        (await KeptActivity.GenerationsAsync(stack, staying.Id)).Should().ContainSingle();
+        (await KeptActivity.RecordsAsync(stack, staying.Id)).Should().NotBeEmpty();
+    }
+
     private DateTimeOffset Yesterday =>
         stack.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-1);
 

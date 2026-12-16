@@ -1,5 +1,6 @@
 using Dewiride.Analytics.Application.Consolidation;
 using Dewiride.Analytics.Application.Ingest;
+using Dewiride.Analytics.Application.Keeping;
 using Dewiride.Analytics.Application.Sessions;
 using Dewiride.Analytics.Classification;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,7 @@ public static class ApplicationRegistration
         builder.Services.AddScoped<SessionClassifier>();
         builder.Services.AddScoped<LiveTrafficReader>();
         builder.Services.AddScoped<MonthlyConsolidation>();
+        builder.Services.AddScoped<ActivityKeeping>();
 
         return builder;
     }

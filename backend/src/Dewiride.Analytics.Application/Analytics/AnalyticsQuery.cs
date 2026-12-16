@@ -716,9 +716,9 @@ public enum EngagementRanking
 /// </summary>
 /// <remarks>
 /// <para>
-/// Visits are not stored. They are the standard grouping — one visitor's activity up to the first
-/// silence longer than the idle timeout — worked out on the way out, so what counts as one is part
-/// of the question rather than a property of a table.
+/// These questions work visits out on the way out, by the standard grouping — one visitor's activity
+/// up to the first silence longer than the idle timeout — so what counts as one is part of the
+/// question rather than a property of a table.
 /// </para>
 /// <para>
 /// A visit still under way is left out of every answer these produce. Its pages are still

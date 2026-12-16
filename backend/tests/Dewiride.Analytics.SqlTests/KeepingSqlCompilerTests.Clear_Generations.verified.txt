@@ -1,0 +1,13 @@
+﻿--- statement ---
+DELETE FROM reconciled_events
+WHERE site_id = {site_id:UUID}
+  AND has(
+      arrayZip(
+          arrayMap(text -> toDate(text), {cleared_days:Array(String)}),
+          arrayMap(text -> toUUID(text), {cleared_generations:Array(String)})),
+      (owned_day, generation))
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001
+cleared_days = ['2026-05-01', '2026-05-02']
+cleared_generations = ['019b2a4e-2a00-7000-8000-00000000000a', '019b2a4e-2a00-7000-8000-00000000000a']

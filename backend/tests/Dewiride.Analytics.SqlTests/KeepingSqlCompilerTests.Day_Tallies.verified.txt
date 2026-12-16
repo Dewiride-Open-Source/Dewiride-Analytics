@@ -1,0 +1,34 @@
+﻿--- statement ---
+SELECT
+    day,
+    toUInt64(count()) AS reports,
+    sum(hashed) AS checksum
+FROM
+(
+    SELECT
+        cityHash64((event_id, server_ts, kind, surface, visitor_key, correlation_id, path, referrer, referrer_domain, campaign_source, campaign_medium, campaign_name, ad_network, country_code, city, autonomous_system, network_owner, device_class, browser_family, operating_system, engaged_ms, scroll_depth_percent, had_pointer_interaction, had_keyboard_interaction)) AS hashed,
+        arrayJoin(arrayFilter(
+            candidate -> server_ts >= toDateTime64(candidate, 3, 'UTC') - toIntervalSecond({longest_visit_seconds:Int64} + 1800)
+               AND server_ts < toDateTime64(candidate, 3, 'UTC') + toIntervalSecond(86400 + {longest_visit_seconds:Int64} + {idle_seconds:Int64} + 1800),
+            arrayMap(
+                offset -> toDate(server_ts) + offset,
+                range(
+                    -intDiv(86400 + {longest_visit_seconds:Int64} + {idle_seconds:Int64} + 1800, 86400) - 1,
+                    intDiv({longest_visit_seconds:Int64} + 1800, 86400) + 2)))) AS day
+    FROM events
+    WHERE site_id = {site_id:UUID}
+      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64} - ({longest_visit_seconds:Int64} + 1800) * 1000, 'UTC')
+      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + ({longest_visit_seconds:Int64} + {idle_seconds:Int64} + 1800) * 1000, 'UTC')
+)
+WHERE day >= toDate(fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC'))
+  AND day < toDate(fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC'))
+GROUP BY day
+ORDER BY day
+SETTINGS max_threads = 1, max_execution_time = 600
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001
+from_ms = 1777593600000
+to_ms = 1778198400000
+longest_visit_seconds = 86400
+idle_seconds = 1800

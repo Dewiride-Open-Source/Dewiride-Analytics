@@ -1,0 +1,7 @@
+﻿--- statement ---
+SELECT toDate(minOrNull(server_ts)) AS first_day
+FROM events
+WHERE site_id = {site_id:UUID}
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001

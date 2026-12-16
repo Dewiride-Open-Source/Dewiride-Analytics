@@ -1,0 +1,21 @@
+﻿--- statement ---
+SELECT
+    day,
+    newest.1 AS kept_generation,
+    newest.2 AS kept_fingerprint,
+    newest.3 AS kept_reports,
+    newest.4 AS kept_checksum,
+    newest.5 AS recorded_at
+FROM
+(
+    SELECT
+        day,
+        argMax((generation, fingerprint, reports, checksum, kept_at), (kept_at, generation)) AS newest
+    FROM reconciled_days
+    WHERE site_id = {site_id:UUID}
+    GROUP BY day
+)
+ORDER BY day
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001

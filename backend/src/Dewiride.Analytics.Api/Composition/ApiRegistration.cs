@@ -11,6 +11,7 @@ using Dewiride.Analytics.Extensibility;
 using Dewiride.Analytics.Application.Consolidation;
 using Dewiride.Analytics.Application.Dashboard;
 using Dewiride.Analytics.Application.Ingest;
+using Dewiride.Analytics.Application.Keeping;
 using Dewiride.Analytics.Application.Persistence;
 using Dewiride.Analytics.Application.Sessions;
 using Dewiride.Analytics.Infrastructure.Notifications;
@@ -65,6 +66,11 @@ internal static class ApiRegistration
 
         builder.Services.AddOptions<ConsolidationOptions>()
             .Bind(builder.Configuration.GetSection(ConsolidationOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        builder.Services.AddOptions<ActivityKeepingOptions>()
+            .Bind(builder.Configuration.GetSection(ActivityKeepingOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 

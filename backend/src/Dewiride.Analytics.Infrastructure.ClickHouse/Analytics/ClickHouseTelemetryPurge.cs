@@ -41,6 +41,8 @@ internal sealed class ClickHouseTelemetryPurge(IClickHouseClient client) : ITele
     /// Compiler-authored literals, and the list a new per-site table has to be added to. A table
     /// missing from here would leave a removed site's rows behind with nothing left to name them
     /// by, since every read is scoped through a site that no longer exists.
+    /// The record of each kept day goes before the rows it names, so a removal that stops part-way
+    /// never leaves a record whose rows are gone.
     /// </remarks>
     private static readonly string[] SiteScopedTables =
     [
@@ -50,6 +52,8 @@ internal sealed class ClickHouseTelemetryPurge(IClickHouseClient client) : ITele
         "consolidated_months",
         "consolidated_post_months",
         "consolidated_page_months",
+        KeepingSqlCompiler.DaysTable,
+        KeepingSqlCompiler.RowsTable,
     ];
 
     /// <inheritdoc />

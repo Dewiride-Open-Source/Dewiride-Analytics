@@ -45,7 +45,7 @@ internal static class PostViewsStatement
     public static string Text(Population population) =>
         $"""
         {Reported(population)}
-        {ByPath(JudgedPeople.Among(ReconciledEvents.Identified, population).Source, 0)}
+        {ByPath(JudgedPeople.Among(KeptReports.Received, population).Source, 0)}
         HAVING page_views > 0
         """;
 
@@ -65,19 +65,11 @@ internal static class PostViewsStatement
     /// </returns>
     public static string Reported(Population population)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+        var kept = JudgedPeople.Among(KeptReports.Received, population);
 
         return $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}
+                {{KeptReports.PageViews}}{{kept.Following}}
             """;
     }
 
@@ -146,11 +138,13 @@ internal static class PostViewsStatement
     /// <param name="siteId">The website.</param>
     /// <param name="range">The window to count over.</param>
     /// <param name="population">Who the pages were delivered to.</param>
+    /// <param name="reading">Where the window's days stop being read from kept rows.</param>
     /// <returns>The values.</returns>
-    public static QueryParameter[] Bound(Guid siteId, TimeRange range, Population population) =>
+    public static QueryParameter[] Bound(Guid siteId, TimeRange range, Population population, KeptReading reading) =>
     [
         .. StatementBindings.Window(siteId, range),
         .. StatementBindings.Population(population),
+        .. reading.Parameters(),
     ];
 
     /// <summary>

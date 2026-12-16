@@ -11,10 +11,12 @@ public sealed class ActivityKeepingOptions
     /// <summary>Configuration section these options are bound from.</summary>
     public const string SectionName = "Dewiride:Keeping";
 
-    /// <summary>Whether the engine works days out and keeps them in the background.</summary>
+    /// <summary>Whether the engine works days out and keeps them in the background, and screens read them.</summary>
     /// <remarks>
-    /// Switching this off keeps nothing new and deletes nothing already kept. Nothing is lost by it:
-    /// every day can still be worked out from its reports for as long as they are held.
+    /// Switching this off keeps nothing new, reads nothing kept and deletes nothing already kept.
+    /// Nothing kept is read because nothing would then keep the kept days in step with the reports
+    /// beneath them. Nothing is lost by it: every stretch is worked out from its reports, for as long
+    /// as they are held, and gives the same figures.
     /// </remarks>
     public bool Enabled { get; init; } = true;
 

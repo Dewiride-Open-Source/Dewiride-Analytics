@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Dewiride.Analytics.Application.Analytics;
 using Dewiride.Analytics.Application.Keeping;
 using Dewiride.Analytics.Application.Telemetry;
@@ -52,6 +55,12 @@ public static class KeepingSqlCompiler
 
     /// <summary>Placeholder the generations being cleared bind to.</summary>
     private const string ClearedGenerationsParameter = "cleared_generations";
+
+    /// <summary>Placeholder the fingerprint of the running build binds to.</summary>
+    private const string FingerprintParameter = "fingerprint";
+
+    /// <summary>Each idle timeout's fingerprint, worked out once.</summary>
+    private static readonly ConcurrentDictionary<TimeSpan, string> Fingerprints = new();
 
     /// <summary>
     /// The columns of <c>events</c> a working-out reads, and so the ones a tally of the reports it reads
@@ -155,10 +164,23 @@ public static class KeepingSqlCompiler
     private static string Hashed => string.Join(", ", Read);
 
     /// <summary>
+    /// How this build works a day out, for an idle timeout: the SHA-256 of the two statements a day is
+    /// worked out and tallied by, and of the two lengths they are bound with.
+    /// </summary>
+    /// <remarks>
+    /// A build which changes either statement, or an installation whose idle timeout changes, works every
+    /// day out again rather than reading days worked out another way — and every screen reads a day's
+    /// rows only where its record carries this, so until then the day is worked out from its reports.
+    /// </remarks>
+    /// <param name="idleTimeout">How long a visitor may be quiet before their next activity is a new visit.</param>
+    /// <returns>The fingerprint, as lower-case hexadecimal.</returns>
+    public static string Fingerprint(TimeSpan idleTimeout) => Fingerprints.GetOrAdd(idleTimeout, Fingerprinted);
+
+    /// <summary>
     /// How far either side of a report what decides whose it was arrives, in seconds: a literal in the
     /// statements, as <see cref="EchoedDeliveries"/> has every statement that settles identity write it.
     /// </summary>
-    private static string Settled =>
+    internal static string Settled =>
         ((long)EchoedDeliveries.Settled.TotalSeconds).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -206,6 +228,64 @@ public static class KeepingSqlCompiler
             ORDER BY day
             """,
             [new QueryParameter(StatementBindings.SiteId, siteId)]);
+
+    /// <summary>
+    /// Compiles the reading of which days a screen may count a stretch from kept rows: the generation of
+    /// each day whose newest record the running build wrote, and the day of the oldest report held.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The days read run from two before the stretch's first day to its last, because a report can belong
+    /// to a visit that began up to two days before the day it arrived on: a visit is a visitor key's, every
+    /// report under a key arrived on one day, and a report from a website's own server given to the
+    /// browser that answered it lies at most half an hour beyond either end of that day.
+    /// </para>
+    /// <para>
+    /// A day before the oldest report held has nothing to read, and the oldest report comes back on every
+    /// row so that the screen can tell such a day from one nothing has been kept of yet. Where no day is
+    /// kept no row comes back, and the stretch is counted from its reports whatever their age.
+    /// </para>
+    /// <para>
+    /// Asked on a screen's turn, beside the question it is asked for, and bound by the store's own
+    /// records rather than by anything the question said; so it binds the website from the
+    /// authorisation decision, as every statement a screen asks does.
+    /// </para>
+    /// </remarks>
+    /// <param name="siteId">The website.</param>
+    /// <param name="range">The stretch the screen counts.</param>
+    /// <param name="fingerprint">How the running build works a day out.</param>
+    /// <returns>The statement and its bound values.</returns>
+    public static CompiledStatement CompileCoverage(Guid siteId, TimeRange range, string fingerprint) =>
+        new(
+            $$"""
+            SELECT
+                day,
+                newest.1 AS kept_generation,
+                (
+                    SELECT toDate(server_ts)
+                    FROM events
+                    WHERE site_id = {site_id:UUID}
+                    ORDER BY server_ts
+                    LIMIT 1
+                ) AS first_report_day
+            FROM
+            (
+                SELECT
+                    day,
+                    argMax((generation, fingerprint), (kept_at, generation)) AS newest
+                FROM {{DaysTable}}
+                WHERE site_id = {site_id:UUID}
+                  AND day >= toDate(fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')) - 2
+                  AND day <= toDate(fromUnixTimestamp64Milli({to_ms:Int64} - 1, 'UTC'))
+                GROUP BY day
+            )
+            WHERE newest.2 = {{{FingerprintParameter}}:String}
+            ORDER BY day
+            """,
+            [
+                .. StatementBindings.Window(siteId, range),
+                new QueryParameter(FingerprintParameter, fingerprint),
+            ]);
 
     /// <summary>
     /// Compiles the tally of the reports each day of a stretch's working-out reads.
@@ -302,6 +382,20 @@ public static class KeepingSqlCompiler
         StatementBindings.Window(siteId, new TimeRange(Midnight(first), Midnight(last.AddDays(1))));
 
     private static QueryParameter Idle(TimeSpan idleTimeout) => new(IdleParameter, (long)idleTimeout.TotalSeconds);
+
+    private static string Fingerprinted(TimeSpan idleTimeout)
+    {
+        var described = string.Join(
+            '\n',
+            KeepingStatement,
+            TallyStatement,
+            Seconds(idleTimeout),
+            Seconds(VisitorKeys.LongestVisit));
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
+    }
+
+    private static string Seconds(TimeSpan span) => ((long)span.TotalSeconds).ToString(CultureInfo.InvariantCulture);
 
     private static DateTimeOffset Midnight(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
 

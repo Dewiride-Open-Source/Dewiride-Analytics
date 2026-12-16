@@ -2,11 +2,19 @@
 WITH
     windowed AS
     (
-        SELECT kind, surface, path, visitor_key, correlation_id, browser_family, server_ts
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            browser_family,
+            server_ts,
+            correlation_id
         FROM events
         WHERE site_id = {site_id:UUID}
-          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+          AND {kept_before_ms:Int64} < {to_ms:Int64}
+          AND server_ts >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}) - 1800 * 1000, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + 1800 * 1000, 'UTC')
     ),
     stamped AS
     (
@@ -130,6 +138,32 @@ WITH
         ASOF LEFT JOIN linked ON windowed.visitor_key = linked.reported_key
             AND toUnixTimestamp64Milli(windowed.server_ts) >= linked.changed_ms
     ),
+    received AS
+    (
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            browser_family,
+            server_ts
+        FROM reconciled_events
+        WHERE site_id = {site_id:UUID}
+          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli(least({to_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND (owned_day, generation) IN (SELECT toDate(kept.1), toUUID(kept.2) FROM (SELECT arrayJoin(arrayZip({kept_days:Array(String)}, {kept_generations:Array(String)})) AS kept))
+        UNION ALL
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            browser_family,
+            server_ts
+        FROM identified
+        WHERE server_ts >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+    ),
     people AS
     (
         SELECT
@@ -153,11 +187,11 @@ WITH
     ),
     attributed AS
     (
-        SELECT identified.*
-        FROM identified
-        INNER JOIN people ON identified.visitor_key = people.visitor_key
-        WHERE identified.server_ts >= people.began
-          AND identified.server_ts <= people.ended
+        SELECT received.*
+        FROM received
+        INNER JOIN people ON received.visitor_key = people.visitor_key
+        WHERE received.server_ts >= people.began
+          AND received.server_ts <= people.ended
     ),
     equipped AS
     (
@@ -208,3 +242,6 @@ to_ms = 1778198400000
 limit = 10
 offset = 0
 longest_visit_seconds = 86400
+kept_before_ms = 1777593600000
+kept_days = []
+kept_generations = []

@@ -56,6 +56,7 @@ public sealed partial class ConsolidationSqlCompilerTests
         [2] = "ca7d306dad33e52da4eb8775b6f297b739733600780a06ee8743b452ad06777b",
         [3] = "ca7d306dad33e52da4eb8775b6f297b739733600780a06ee8743b452ad06777b",
         [4] = "8a2c551362bb765a7841c5ac70d7d5c726366b122776eb7823196513ce788c78",
+        [5] = "f17f1d2bc5b8ee58f489041baf4dc798eb293e0b9fe3214c37b75c3007006a5f",
     };
 
     /// <summary>
@@ -67,6 +68,7 @@ public sealed partial class ConsolidationSqlCompilerTests
     {
         [1] = "ed0ddf2ceb6a556ce87e0e5c263feda81af0b8f267e9b97cedf492b95bba46db",
         [2] = "e5af8eae2fb2c40baae2448bf894392d885de75b944862697c6efc59f9f9793c",
+        [3] = "d5332ed3a46779ae9457a70edf5bc06fa032cb1e6faa4975a4f242ceeaef5db0",
     };
 
     /// <summary>
@@ -77,6 +79,7 @@ public sealed partial class ConsolidationSqlCompilerTests
     private static readonly Dictionary<int, string> ArithmeticOfPages = new()
     {
         [1] = "fe3e8bb45b90852db51018feb184cf9fa6f567c054b58c87c794fa302d436fdb",
+        [2] = "1804f8e000e0e02ad326ce70aa3be0ef94f846d3e89c9f5abb7c048c34c26b52",
     };
 
     /// <summary>Two of a website's posts, as the collector stores their paths.</summary>
@@ -424,7 +427,7 @@ public sealed partial class ConsolidationSqlCompilerTests
     private static string Delivered(string sql)
     {
         var flattened = Flattened(sql);
-        var start = flattened.IndexOf("greatest(", StringComparison.Ordinal);
+        var start = flattened.IndexOf("greatest( countIf(kind = 'PageView'", StringComparison.Ordinal);
         var end = flattened.IndexOf("AS page_views", start, StringComparison.Ordinal) + "AS page_views".Length;
 
         return flattened[start..end];

@@ -20,16 +20,23 @@ namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 /// from an authorisation decision rather than from the request.
 /// </para>
 /// <para>
-/// One of the three compilers in this project, and the only one reachable from a request. The
-/// other two work on a site they were handed rather than on one a caller named: one rebuilds visits
-/// for the detection engine, and <see cref="ConsolidationSqlCompiler"/> counts a website's finished
-/// months for keeping. Between them they write all the SQL this product sends, under the same rule.
+/// One of the four compilers in this project, and the only one reachable from a request. The
+/// other three work on a site they were handed rather than on one a caller named: one rebuilds visits
+/// for the detection engine, <see cref="ConsolidationSqlCompiler"/> counts a website's finished
+/// months for keeping, and <see cref="KeepingSqlCompiler"/> keeps its settled days worked out. Between
+/// them they write all the SQL this product sends, under the same rule.
 /// </para>
 /// <para>
 /// That matters more here than in most applications. This product's own data is written by
 /// whoever is crawling the customer's site, so user agents, referrers and requested paths are
 /// hostile text by default. Keeping them permanently on the value side of the boundary is what
 /// lets the rest of the system treat them as ordinary data.
+/// </para>
+/// <para>
+/// A question that counts a stretch reads the website's settled days from the rows kept of them and
+/// works out only the rest (<see cref="KeptReports"/>), split once, at a midnight bound as a value
+/// (<see cref="KeptCoverage"/>): the statement is the same whatever was kept, and only where it splits
+/// changes.
 /// </para>
 /// <para>
 /// Fifteen of the questions that read activity may be asked of people alone. Each then has two
@@ -306,6 +313,33 @@ public static class AnalyticsSqlCompiler
                 "kind = 'Action' AND action_target_kind = 'External'"),
         }.ToFrozenDictionary();
 
+    /// <summary>A window's reports with the place each came from.</summary>
+    private static readonly string PlacesReceived = KeptReports.Reports(
+        "kind",
+        "surface",
+        "path",
+        "visitor_key",
+        "country_code",
+        "city",
+        "network_owner",
+        "autonomous_system",
+        "server_ts");
+
+    /// <summary>A window's reports with the kind of device each came from.</summary>
+    private static readonly string DevicesReceived =
+        KeptReports.Reports("kind", "surface", "path", "visitor_key", "device_class", "server_ts");
+
+    /// <summary>A window's reports with what each measured of the reading it belongs to.</summary>
+    private static readonly string ReadingsReceived = KeptReports.Reports(
+        "surface",
+        "path",
+        "visitor_key",
+        "server_ts",
+        "engaged_ms",
+        "scroll_depth_percent",
+        "had_pointer_interaction",
+        "had_keyboard_interaction");
+
     /// <summary>
     /// Everything about a window reduced to one row per reading.
     /// </summary>
@@ -341,31 +375,14 @@ public static class AnalyticsSqlCompiler
     /// </para>
     /// </remarks>
     /// <param name="population">Whose readings are reduced.</param>
-    /// <returns>The five expressions, ending in <c>readings</c>.</returns>
+    /// <returns>The expressions, ending in <c>readings</c>.</returns>
     private static string Readings(Population population)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+        var kept = JudgedPeople.Among(KeptReports.Received, population);
 
         return $$"""
             WITH
-                windowed AS
-                (
-                    SELECT
-                        surface,
-                        path,
-                        visitor_key,
-                        correlation_id,
-                        server_ts,
-                        engaged_ms,
-                        scroll_depth_percent,
-                        had_pointer_interaction,
-                        had_keyboard_interaction
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}},
+                {{ReadingsReceived}}{{kept.Following}},
                 readings AS
                 (
                     SELECT
@@ -381,7 +398,7 @@ public static class AnalyticsSqlCompiler
     }
 
     /// <summary>
-    /// A window's activity rebuilt into the visits that finished inside it.
+    /// The visits that began in a window, each counted whole.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -390,12 +407,10 @@ public static class AnalyticsSqlCompiler
     /// began is where the visits on the list below it began.
     /// </para>
     /// <para>
-    /// Activity is read a full idle timeout past the end of the window, which is what makes "this
-    /// visit is over" an observation rather than an artefact of where the reading stopped. Visits
-    /// are then kept by when they began, so each belongs to exactly one window however long it ran
-    /// for, and a visit whose last activity has not yet been left alone for a full idle timeout is
-    /// dropped: its pages are still arriving, and counting one would report a reader two pages into
-    /// a long article as somebody who read one page and left.
+    /// A visit belongs to the window it began in, however long it ran for, and is counted with every
+    /// report it made (<see cref="KeptReports.Visits"/>). A visit whose last activity has not yet been
+    /// left alone for a full idle timeout is dropped: its pages are still arriving, and counting one
+    /// would report a reader two pages into a long article as somebody who read one page and left.
     /// </para>
     /// <para>
     /// Which pages a visit went to is settled in <see cref="VisitGrouping"/> as well, so the page a
@@ -403,55 +418,37 @@ public static class AnalyticsSqlCompiler
     /// account of itself alike.
     /// </para>
     /// <para>
-    /// Asked of people alone, the activity is narrowed to the reports the verdicts on people cover
-    /// before it is grouped. The activity is still read a full idle timeout past the window and
-    /// the verdicts a day before it, so a visit of a person that began inside the window keeps
-    /// every report the verdict covers, its tail past the window included, exactly as everybody's
-    /// rebuild sees it; a visit dropped only lengthens the silence either side of the ones kept, so
-    /// nothing merges and the visit the grouping rebuilds is the one the engine judged.
+    /// Asked of people alone, a visit is kept by the identity its verdict is stored against
+    /// (<see cref="JudgedPeople.VisitsAmong"/>), so the visits counted are the visits the engine judged
+    /// were people, each as it stood when it was judged.
     /// </para>
     /// </remarks>
     /// <param name="population">Whose visits are rebuilt.</param>
     /// <returns>The expressions, ending in <c>reconstructed</c>.</returns>
     private static string ReconstructedVisits(Population population)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+        var kept = JudgedPeople.VisitsAmong(KeptReports.Visited, population);
 
         return $$"""
             WITH
-                windowed AS
-                (
-                    SELECT
-                        event_id,
-                        surface,
-                        visitor_key,
-                        correlation_id,
-                        server_ts,
-                        kind,
-                        path
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + {idle_seconds:Int64} * 1000, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}},
-                {{VisitGrouping.Of(kept.Source, VisitGrouping.EveryVisitor)}},
+                {{VisitsBegun}}{{kept.Following}},
                 reconstructed AS
                 (
                     SELECT
-                        min(server_ts) AS started_at,
+                        visit_started_at AS started_at,
                         max(server_ts) AS ended_at,
                         toInt64(countIf(opens_page)) AS page_count,
                         argMinIf(path, (server_ts, event_id), opens_page) AS entry_path,
                         argMaxIf(path, (server_ts, event_id), opens_page) AS exit_path
-                    FROM opened
-                    GROUP BY visitor_key, visit_ordinal
-                    HAVING started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                       AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                       AND ended_at < fromUnixTimestamp64Milli({settled_ms:Int64}, 'UTC')
+                    FROM {{kept.Source}}
+                    GROUP BY visitor_key, visit_started_at
+                    HAVING ended_at < fromUnixTimestamp64Milli({settled_ms:Int64}, 'UTC')
                 )
             """;
     }
+
+    /// <summary>The reports of the visits that began in a window, with the columns a visit's shape reads.</summary>
+    private static readonly string VisitsBegun = KeptReports.Visits("event_id", "visitor_key", "server_ts", "path");
 
     /// <summary>
     /// The eight columns the account of what a visit was is read back from, in the order the reader
@@ -701,11 +698,10 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The period is rebuilt into visits on the same terms as <see cref="JudgedVisitDetails"/> — a
-    /// day either side of it, the two halves of the measurement reconciled, and the grouping every
-    /// other answer uses — because a visit is joined to its verdict on the identity the engine
-    /// derives, and an identity reproduced any other way matches nothing. Only the columns a
-    /// campaign needs are read, so the rebuild costs what the grouping costs and no more.
+    /// The visits that began in the period are read whole (<see cref="KeptReports.Visits"/>), grouped
+    /// as every other answer groups them, because a visit is joined to its verdict on the identity the
+    /// engine derives, and an identity reproduced any other way matches nothing. Only the columns a
+    /// campaign needs are read.
     /// </para>
     /// <para>
     /// A visit's campaign is the first report in it to name an advert (<see cref="PaidAdvert"/>), by
@@ -723,38 +719,24 @@ public static class AnalyticsSqlCompiler
     /// </remarks>
     private static readonly string CampaignCounts = $$"""
         WITH
-            windowed AS
-            (
-                SELECT
-                    event_id,
-                    surface,
-                    visitor_key,
-                    correlation_id,
-                    server_ts,
-                    kind,
-                    path,
-                    campaign_source,
-                    campaign_medium,
-                    campaign_name,
-                    ad_network
-                FROM events
-                WHERE site_id = {site_id:UUID}
-                  AND {{SendingSites.ThePeriodAndTheVisitsAcrossIt}}
-            ),
-            {{ReconciledEvents.Reconciliation}},
-            {{VisitGrouping.Of(VisitGrouping.EveryVisitor)}},
+            {{KeptReports.Visits(
+                "event_id",
+                "visitor_key",
+                "server_ts",
+                "campaign_source",
+                "campaign_medium",
+                "campaign_name",
+                "ad_network")}},
             campaigned AS
             (
                 SELECT
-                    concat(visitor_key, ':', toString(toUnixTimestamp64Milli(min(server_ts)))) AS session_key,
+                    concat(visitor_key, ':', toString(toUnixTimestamp64Milli(visit_started_at))) AS session_key,
                     argMinIf(
                         (campaign_source, campaign_medium, campaign_name, ad_network),
                         (server_ts, event_id),
                         {{PaidAdvert}}) AS campaign
-                FROM opened
-                GROUP BY visitor_key, visit_ordinal
-                HAVING min(server_ts) >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                   AND min(server_ts) < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+                FROM {{KeptReports.Visited}}
+                GROUP BY visitor_key, visit_started_at
             ),
             verdicts_by_campaign AS
             (
@@ -828,26 +810,43 @@ public static class AnalyticsSqlCompiler
         """;
 
     /// <summary>
-    /// Compiles a question into a statement.
+    /// Compiles a question into a statement that reads none of the website's days from kept rows.
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
     /// <returns>The statement and its bound values.</returns>
     /// <exception cref="NotSupportedException">The vocabulary has a case this compiler has not been taught.</exception>
-    public static CompiledStatement Compile(TenantScope scope, AnalyticsQuery query)
+    public static CompiledStatement Compile(TenantScope scope, AnalyticsQuery query) =>
+        Compile(scope, query, KeptCoverage.Nothing);
+
+    /// <summary>
+    /// Compiles a question into a statement, reading the website's days from kept rows as far as the
+    /// coverage allows.
+    /// </summary>
+    /// <remarks>
+    /// Only the questions that count a window's reports or the visits that began in it read kept rows;
+    /// every other question compiles as it would with nothing kept.
+    /// </remarks>
+    /// <param name="scope">The authorisation decision the statement is bound to.</param>
+    /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
+    /// <returns>The statement and its bound values.</returns>
+    /// <exception cref="NotSupportedException">The vocabulary has a case this compiler has not been taught.</exception>
+    public static CompiledStatement Compile(TenantScope scope, AnalyticsQuery query, KeptCoverage coverage)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(coverage);
 
-        return CompileFromActivity(scope, query)
-            ?? CompileAboutSources(scope, query)
-            ?? CompileFromReadings(scope, query)
-            ?? CompileFromVisits(scope, query)
-            ?? CompileFromVerdicts(scope, query)
+        return CompileFromActivity(scope, query, coverage)
+            ?? CompileAboutSources(scope, query, coverage)
+            ?? CompileFromReadings(scope, query, coverage)
+            ?? CompileFromVisits(scope, query, coverage)
+            ?? CompileFromVerdicts(scope, query, coverage)
             ?? CompileFromNow(scope, query)
             ?? CompileFromKept(scope, query)
-            ?? CompileAboutPosts(scope, query)
-            ?? CompileAboutPages(scope, query)
+            ?? CompileAboutPosts(scope, query, coverage)
+            ?? CompileAboutPages(scope, query, coverage)
             ?? throw new NotSupportedException($"No statement is defined for {query.GetType().Name}.");
     }
 
@@ -856,17 +855,22 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
     /// Read from activity as the other lists of a window's audience are, and kept together because the
     /// list of the crawlers among them is read from the same selections as the list of sources, so the
     /// one adds up to the row of the other it opens from.
     /// </remarks>
-    private static CompiledStatement? CompileAboutSources(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileAboutSources(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
-            SiteSourcesQuery sources => CompileSiteSources(scope, sources),
-            SiteSourceCrawlersQuery crawlers => CompileSiteSourceCrawlers(scope, crawlers),
+            SiteSourcesQuery sources => CompileSiteSources(scope, sources, coverage.ForReports(sources.Range)),
+            SiteSourceCrawlersQuery crawlers =>
+                CompileSiteSourceCrawlers(scope, crawlers, coverage.ForReports(crawlers.Range)),
             _ => null,
         };
 
@@ -884,6 +888,7 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
     /// A post's views are read as a website's whole record is: from what was kept month by month, and
@@ -891,13 +896,16 @@ public static class AnalyticsSqlCompiler
     /// other by the arithmetic of the list of pages. The two questions about one post read the same two
     /// sources kept to that post's paths, and are the only ones that bind a path.
     /// </remarks>
-    private static CompiledStatement? CompileAboutPosts(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileAboutPosts(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
-            PostViewsQuery posts => CompilePostViews(scope, posts),
+            PostViewsQuery posts => CompilePostViews(scope, posts, coverage.ForReports(posts.Range)),
             KeptPostMonthsQuery postMonths => CompileKeptPostMonths(scope, postMonths),
             KeptPostViewsQuery postViews => CompileKeptPostViews(scope, postViews),
-            PostSeriesQuery postSeries => CompilePostSeries(scope, postSeries),
+            PostSeriesQuery postSeries => CompilePostSeries(scope, postSeries, coverage.ForReports(postSeries.Range)),
             KeptMonthsOfPostQuery monthsOfPost => CompileKeptMonthsOfPost(scope, monthsOfPost),
             _ => null,
         };
@@ -907,17 +915,22 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
     /// A page's views are read as a post's are: from what was kept month by month, and from the reports of
     /// the months nothing was kept of — in one statement, so that the slice asked for is taken from the two
     /// added up.
     /// </remarks>
-    private static CompiledStatement? CompileAboutPages(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileAboutPages(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
             KeptPageMonthsQuery pageMonths => CompileKeptPageMonths(scope, pageMonths),
-            AllPagesQuery pages => CompileAllPages(scope, pages),
+            AllPagesQuery pages =>
+                CompileAllPages(scope, pages, coverage.ForReports(new TimeRange(pages.LiveFrom, pages.Range.To))),
             _ => null,
         };
 
@@ -1059,15 +1072,16 @@ public static class AnalyticsSqlCompiler
     /// </remarks>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="reading">Where the live part's days stop being read from kept rows.</param>
     /// <returns>
     /// The statement and its bound values. It answers one row: how many pages match, the views of the most
     /// viewed of them, nought where none does, and the page of the list asked for, each page as its views made
     /// negative and its path, so that the order they are gathered in is the list's. Only that page leaves the
     /// store, however far down the list it is.
     /// </returns>
-    private static CompiledStatement CompileAllPages(TenantScope scope, AllPagesQuery query)
+    private static CompiledStatement CompileAllPages(TenantScope scope, AllPagesQuery query, KeptReading reading)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var kept = JudgedPeople.Among(KeptReports.Received, query.Population);
         var mostListed = AllPagesQuery.MostListed.ToString(CultureInfo.InvariantCulture);
 
         var sql = $$"""
@@ -1128,6 +1142,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -1245,11 +1260,12 @@ public static class AnalyticsSqlCompiler
     /// </remarks>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="reading">Where the window's days stop being read from kept rows.</param>
     /// <returns>The statement and its bound values.</returns>
-    private static CompiledStatement CompilePostViews(TenantScope scope, PostViewsQuery query) =>
+    private static CompiledStatement CompilePostViews(TenantScope scope, PostViewsQuery query, KeptReading reading) =>
         new(
             PostViewsStatement.Text(query.Population),
-            PostViewsStatement.Bound(scope.SiteId, query.Range, query.Population));
+            PostViewsStatement.Bound(scope.SiteId, query.Range, query.Population, reading));
 
     /// <summary>
     /// What is read of a kept month, by who the question is about, in the order it comes back.
@@ -1345,22 +1361,26 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
     /// Every one of these reads raw activity and reconciles the two halves of the measurement
     /// before counting anything, which is why they are grouped together rather than by what they
     /// happen to return.
     /// </remarks>
-    private static CompiledStatement? CompileFromActivity(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileFromActivity(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
-            OverviewQuery overview => CompileOverview(scope, overview),
-            TimeSeriesQuery series => CompileTimeSeries(scope, series),
-            SitePagesQuery pages => CompileSitePages(scope, pages),
+            OverviewQuery overview => CompileOverview(scope, overview, coverage.ForReports(overview.Range)),
+            TimeSeriesQuery series => CompileTimeSeries(scope, series, coverage.ForReports(series.Range)),
+            SitePagesQuery pages => CompileSitePages(scope, pages, coverage.ForReports(pages.Range)),
             SiteActionsQuery actions => CompileSiteActions(scope, actions),
-            SiteLocationsQuery places => CompileSiteLocations(scope, places),
-            SiteDeviceKindsQuery devices => CompileSiteDeviceKinds(scope, devices),
-            SiteSoftwareQuery software => CompileSiteSoftware(scope, software),
+            SiteLocationsQuery places => CompileSiteLocations(scope, places, coverage.ForReports(places.Range)),
+            SiteDeviceKindsQuery devices => CompileSiteDeviceKinds(scope, devices, coverage.ForReports(devices.Range)),
+            SiteSoftwareQuery software => CompileSiteSoftware(scope, software, coverage.ForReports(software.Range)),
             _ => null,
         };
 
@@ -1369,17 +1389,23 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
     /// These reduce a window to one row per reading first, and only the browser half of the
     /// measurement can answer them at all — so each carries how much of the window it could be
     /// taken from alongside what it found.
     /// </remarks>
-    private static CompiledStatement? CompileFromReadings(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileFromReadings(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
-            SiteEngagementQuery engagement => CompileSiteEngagement(scope, engagement),
-            SitePageEngagementQuery reading => CompileSitePageEngagement(scope, reading),
+            SiteEngagementQuery engagement =>
+                CompileSiteEngagement(scope, engagement, coverage.ForReports(engagement.Range)),
+            SitePageEngagementQuery reading =>
+                CompileSitePageEngagement(scope, reading, coverage.ForReports(reading.Range)),
             _ => null,
         };
 
@@ -1388,17 +1414,23 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
-    /// Each of these rebuilds visits from raw activity before it can count anything, which is what
-    /// separates them from the questions answered out of stored verdicts: these keep step with the
-    /// headline totals, and those wait for a visit to be judged.
+    /// Each of these counts visits rather than reports, which is what separates them from the questions
+    /// answered out of stored verdicts: these keep step with the headline totals, and those wait for a
+    /// visit to be judged. The shape and the flow of a window count the visits that began in it, read
+    /// whole from the days kept of the website where they can be; the journey of one visit is worked out
+    /// from that visit's own reports.
     /// </remarks>
-    private static CompiledStatement? CompileFromVisits(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileFromVisits(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
-            SiteVisitShapeQuery shape => CompileSiteVisitShape(scope, shape),
-            SiteVisitFlowQuery flow => CompileSiteVisitFlow(scope, flow),
+            SiteVisitShapeQuery shape => CompileSiteVisitShape(scope, shape, coverage.ForVisits(shape.Range)),
+            SiteVisitFlowQuery flow => CompileSiteVisitFlow(scope, flow, coverage.ForVisits(flow.Range)),
             SiteVisitJourneyQuery journey => CompileSiteVisitJourney(scope, journey),
             _ => null,
         };
@@ -1408,6 +1440,7 @@ public static class AnalyticsSqlCompiler
     /// </summary>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="coverage">Which of the website's days may be read from kept rows.</param>
     /// <returns>The statement, or <see langword="null"/> where this is not one of these questions.</returns>
     /// <remarks>
     /// <para>
@@ -1419,11 +1452,15 @@ public static class AnalyticsSqlCompiler
     /// Three of them then reach back into the activity behind those verdicts — the list for every
     /// row it shows, and the list, the facets and the campaigns for the whole period when what a
     /// visit was is what is being asked — because what a visit was is a different thing from what
-    /// it was concluded to be, is stored nowhere, and has to be rebuilt before it can be shown or
-    /// asked about.
+    /// it was concluded to be and is not stored beside the verdict: the campaigns read it from the
+    /// visits kept of the website's settled days where they can, and the list and the facets work it
+    /// out from the activity.
     /// </para>
     /// </remarks>
-    private static CompiledStatement? CompileFromVerdicts(TenantScope scope, AnalyticsQuery query) =>
+    private static CompiledStatement? CompileFromVerdicts(
+        TenantScope scope,
+        AnalyticsQuery query,
+        KeptCoverage coverage) =>
         query switch
         {
             TrafficBreakdownQuery breakdown => CompileTrafficBreakdown(scope, breakdown),
@@ -1431,7 +1468,7 @@ public static class AnalyticsSqlCompiler
             AiCrawlerVisitsQuery crawlers => CompileAiCrawlerVisits(scope, crawlers),
             JudgedSessionsQuery judged => CompileJudgedSessions(scope, judged),
             SiteVisitFacetsQuery facets => CompileSiteVisitFacets(scope, facets),
-            SiteCampaignsQuery campaigns => CompileSiteCampaigns(scope, campaigns),
+            SiteCampaignsQuery campaigns => CompileSiteCampaigns(scope, campaigns, coverage.ForVisits(campaigns.Range)),
             _ => null,
         };
 
@@ -2081,7 +2118,10 @@ public static class AnalyticsSqlCompiler
     /// later, so four bands say what a finer division could not honestly claim.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSiteEngagement(TenantScope scope, SiteEngagementQuery query)
+    private static CompiledStatement CompileSiteEngagement(
+        TenantScope scope,
+        SiteEngagementQuery query,
+        KeptReading reading)
     {
         var sql = $$"""
             {{Readings(query.Population)}}
@@ -2099,7 +2139,11 @@ public static class AnalyticsSqlCompiler
 
         return new CompiledStatement(
             sql,
-            [.. WindowParameters(scope, query.Range), .. PopulationParameters(query.Population)]);
+            [
+                .. WindowParameters(scope, query.Range),
+                .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
+            ]);
     }
 
     /// <summary>
@@ -2122,7 +2166,10 @@ public static class AnalyticsSqlCompiler
     /// slices neither repeat a row nor skip one.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSitePageEngagement(TenantScope scope, SitePageEngagementQuery query)
+    private static CompiledStatement CompileSitePageEngagement(
+        TenantScope scope,
+        SitePageEngagementQuery query,
+        KeptReading reading)
     {
         var ranked = RankingExpressions[query.Ranking];
 
@@ -2159,6 +2206,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -2179,7 +2227,10 @@ public static class AnalyticsSqlCompiler
     /// and has its own answer.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSiteVisitShape(TenantScope scope, SiteVisitShapeQuery query)
+    private static CompiledStatement CompileSiteVisitShape(
+        TenantScope scope,
+        SiteVisitShapeQuery query,
+        KeptReading reading)
     {
         var sql = $$"""
             {{ReconstructedVisits(query.Population)}}
@@ -2194,7 +2245,8 @@ public static class AnalyticsSqlCompiler
             sql,
             [
                 .. VisitParameters(scope, query.Range, query.Boundaries),
-                .. PopulationParameters(query.Population),
+                LongestVisit(),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -2213,7 +2265,10 @@ public static class AnalyticsSqlCompiler
     /// same reasons, as the busiest-pages list.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSiteVisitFlow(TenantScope scope, SiteVisitFlowQuery query)
+    private static CompiledStatement CompileSiteVisitFlow(
+        TenantScope scope,
+        SiteVisitFlowQuery query,
+        KeptReading reading)
     {
         var position = PositionColumns[query.Position];
 
@@ -2243,7 +2298,8 @@ public static class AnalyticsSqlCompiler
                 .. VisitParameters(scope, query.Range, query.Boundaries),
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
-                .. PopulationParameters(query.Population),
+                LongestVisit(),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -2764,8 +2820,12 @@ public static class AnalyticsSqlCompiler
     /// </remarks>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="reading">Where the window's days stop being read from kept rows.</param>
     /// <returns>The statement and its bound values.</returns>
-    private static CompiledStatement CompileSiteCampaigns(TenantScope scope, SiteCampaignsQuery query) =>
+    private static CompiledStatement CompileSiteCampaigns(
+        TenantScope scope,
+        SiteCampaignsQuery query,
+        KeptReading reading) =>
         new(
             CampaignCounts,
             [
@@ -2773,6 +2833,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(IdleParameter, (long)query.IdleTimeout.TotalSeconds),
                 LongestVisit(),
                 new QueryParameter(LimitParameter, (uint)query.Limit),
+                .. reading.Parameters(),
             ]);
 
     /// <summary>
@@ -2882,21 +2943,13 @@ public static class AnalyticsSqlCompiler
     /// the person it was about.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileOverview(TenantScope scope, OverviewQuery query)
+    private static CompiledStatement CompileOverview(TenantScope scope, OverviewQuery query, KeptReading reading)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var kept = JudgedPeople.Among(KeptReports.Received, query.Population);
 
         var sql = $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}
+                {{KeptReports.PageViews}}{{kept.Following}}
             SELECT
                 toInt64(sum(page_views)) AS page_views,
                 {{ReconciledEvents.Visitors}} AS visitors,
@@ -2914,7 +2967,11 @@ public static class AnalyticsSqlCompiler
 
         return new CompiledStatement(
             sql,
-            [.. WindowParameters(scope, query.Range), .. PopulationParameters(query.Population)]);
+            [
+                .. WindowParameters(scope, query.Range),
+                .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
+            ]);
     }
 
     /// <summary>
@@ -2944,21 +3001,13 @@ public static class AnalyticsSqlCompiler
     /// what a hostile one can do here.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSitePages(TenantScope scope, SitePagesQuery query)
+    private static CompiledStatement CompileSitePages(TenantScope scope, SitePagesQuery query, KeptReading reading)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var kept = JudgedPeople.Among(KeptReports.Received, query.Population);
 
         var sql = $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}
+                {{KeptReports.PageViews}}{{kept.Following}}
             SELECT
                 path,
                 page_views,
@@ -2995,6 +3044,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -3104,23 +3154,18 @@ public static class AnalyticsSqlCompiler
     /// has to be visible on the screen rather than showing as an empty list.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSiteLocations(TenantScope scope, SiteLocationsQuery query)
+    private static CompiledStatement CompileSiteLocations(
+        TenantScope scope,
+        SiteLocationsQuery query,
+        KeptReading reading)
     {
         var place = PlaceColumns[query.Grouping];
         var country = PlaceCountryColumns[query.Grouping];
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var kept = JudgedPeople.Among(KeptReports.Received, query.Population);
 
         var sql = $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, country_code, city, network_owner, autonomous_system, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}},
+                {{PlacesReceived}}{{kept.Following}},
                 located AS
                 (
                     SELECT
@@ -3177,6 +3222,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -3252,8 +3298,9 @@ public static class AnalyticsSqlCompiler
     /// </remarks>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="reading">Where the window's days stop being read from kept rows.</param>
     /// <returns>The statement.</returns>
-    private static CompiledStatement CompileSiteSources(TenantScope scope, SiteSourcesQuery query)
+    private static CompiledStatement CompileSiteSources(TenantScope scope, SiteSourcesQuery query, KeptReading reading)
     {
         var crawlers = JudgedCrawlers.Among(query.Population);
         var narrowing = query.Within is null ? string.Empty : WithinOneSource;
@@ -3301,8 +3348,28 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
                 .. crawlers.Parameters,
+                .. reading.Parameters(),
             ]);
     }
+
+    /// <summary>
+    /// The selection a window's reports end in once each is given the site that sent it. Not named
+    /// <c>sent</c>, which the list of sources already names the site each visitor was first sent by: a
+    /// selection read through a join resolves a name the statement gives a column before the selection
+    /// of the same name.
+    /// </summary>
+    private const string Referred = "referred";
+
+    /// <summary>A window's reports with what each said about the page that sent it.</summary>
+    private static readonly string SourcesReceived = KeptReports.Reports(
+        "event_id",
+        "kind",
+        "surface",
+        "path",
+        "visitor_key",
+        "server_ts",
+        "referrer",
+        "referrer_domain");
 
     /// <summary>
     /// The selections a list of sources is read from, ending in <c>sourced</c>: one row per visitor
@@ -3310,22 +3377,40 @@ public static class AnalyticsSqlCompiler
     /// crawler, and how many pages they opened.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Shared by every list of sources and by the list of the crawlers among them, so the crawlers
     /// named on that list are exactly the visitors the row of crawlers counted.
+    /// </para>
+    /// <para>
+    /// The site that sent a report is read from the report alone, so it is worked out once the
+    /// window's reports have been read, kept and worked out alike (<see cref="SendingSites.After"/>).
+    /// </para>
     /// </remarks>
     /// <param name="grouping">What a source is on the list being read.</param>
     /// <param name="population">Who the list is about.</param>
     /// <param name="crawlers">How crawlers are picked out for that population.</param>
     /// <returns>The selections, written to follow <c>WITH</c> and to be followed by a statement.</returns>
-    private static string SourcedVisitors(SourceGrouping grouping, Population population, JudgedCrawlers.Picked crawlers)
+    private static string SourcedVisitors(
+        SourceGrouping grouping,
+        Population population,
+        JudgedCrawlers.Picked crawlers)
     {
         var source = SourceExpressions[grouping];
         var sendingSite = SourceSiteExpressions[grouping];
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+        var kept = JudgedPeople.Among(Referred, population);
+        var referred = SendingSites.After(
+            KeptReports.Received,
+            Referred,
+            "event_id",
+            "kind",
+            "surface",
+            "path",
+            "visitor_key",
+            "server_ts");
 
         return $$"""
-            {{SendingSites.Of(SendingSites.ThePeriod, "event_id", "kind", "surface", "path", "visitor_key", "correlation_id", "server_ts")}},
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}{{crawlers.Following}},
+            {{SourcesReceived}},
+                {{referred}}{{kept.Following}}{{crawlers.Following}},
                 sourced AS
                 (
                     SELECT
@@ -3372,8 +3457,12 @@ public static class AnalyticsSqlCompiler
     /// </remarks>
     /// <param name="scope">The authorisation decision the statement is bound to.</param>
     /// <param name="query">The question.</param>
+    /// <param name="reading">Where the window's days stop being read from kept rows.</param>
     /// <returns>The statement.</returns>
-    private static CompiledStatement CompileSiteSourceCrawlers(TenantScope scope, SiteSourceCrawlersQuery query)
+    private static CompiledStatement CompileSiteSourceCrawlers(
+        TenantScope scope,
+        SiteSourceCrawlersQuery query,
+        KeptReading reading)
     {
         var crawlers = JudgedCrawlers.Named();
 
@@ -3398,6 +3487,7 @@ public static class AnalyticsSqlCompiler
                 .. WindowParameters(scope, query.Range),
                 .. SendingSites.Parameters(query.SiteDomain),
                 .. crawlers.Parameters,
+                .. reading.Parameters(),
             ]);
     }
 
@@ -3421,21 +3511,16 @@ public static class AnalyticsSqlCompiler
     /// through and no window function is needed to describe a window that is entirely on screen.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSiteDeviceKinds(TenantScope scope, SiteDeviceKindsQuery query)
+    private static CompiledStatement CompileSiteDeviceKinds(
+        TenantScope scope,
+        SiteDeviceKindsQuery query,
+        KeptReading reading)
     {
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var kept = JudgedPeople.Among(KeptReports.Received, query.Population);
 
         var sql = $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, device_class, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}},
+                {{DevicesReceived}}{{kept.Following}},
                 equipped AS
                 (
                     SELECT
@@ -3467,7 +3552,11 @@ public static class AnalyticsSqlCompiler
 
         return new CompiledStatement(
             sql,
-            [.. WindowParameters(scope, query.Range), .. PopulationParameters(query.Population)]);
+            [
+                .. WindowParameters(scope, query.Range),
+                .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
+            ]);
     }
 
     /// <summary>
@@ -3486,22 +3575,18 @@ public static class AnalyticsSqlCompiler
     /// statement groups on a column the way any other statement does.
     /// </para>
     /// </remarks>
-    private static CompiledStatement CompileSiteSoftware(TenantScope scope, SiteSoftwareQuery query)
+    private static CompiledStatement CompileSiteSoftware(
+        TenantScope scope,
+        SiteSoftwareQuery query,
+        KeptReading reading)
     {
         var column = SoftwareColumns[query.Grouping];
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, query.Population);
+        var received = KeptReports.Reports("kind", "surface", "path", "visitor_key", column, "server_ts");
+        var kept = JudgedPeople.Among(KeptReports.Received, query.Population);
 
         var sql = $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, {{column}}, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}},
+                {{received}}{{kept.Following}},
                 equipped AS
                 (
                     SELECT
@@ -3549,6 +3634,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(LimitParameter, (uint)query.Limit),
                 new QueryParameter(OffsetParameter, (uint)query.Offset),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
     }
 
@@ -3559,13 +3645,14 @@ public static class AnalyticsSqlCompiler
     /// Asked of people alone, it is the same buckets over the reports the verdicts on people
     /// cover, so the buckets add up to the headline asked of the same people.
     /// </remarks>
-    private static CompiledStatement CompileTimeSeries(TenantScope scope, TimeSeriesQuery query) =>
+    private static CompiledStatement CompileTimeSeries(TenantScope scope, TimeSeriesQuery query, KeptReading reading) =>
         new(
             SeriesStatement(query.Granularity, query.Metric, query.Population, string.Empty),
             [
                 .. WindowParameters(scope, query.Range),
                 new QueryParameter(TimeZoneParameter, scope.TimeZoneId),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
 
     /// <summary>
@@ -3577,7 +3664,7 @@ public static class AnalyticsSqlCompiler
     /// post's row on the list of pages for the same stretch. The paths are bound as one array, and are
     /// the control plane's rather than a request's.
     /// </remarks>
-    private static CompiledStatement CompilePostSeries(TenantScope scope, PostSeriesQuery query) =>
+    private static CompiledStatement CompilePostSeries(TenantScope scope, PostSeriesQuery query, KeptReading reading) =>
         new(
             SeriesStatement(query.Granularity, TimeSeriesMetric.PageViews, query.Population, KeptToThePostsPaths),
             [
@@ -3585,6 +3672,7 @@ public static class AnalyticsSqlCompiler
                 new QueryParameter(TimeZoneParameter, scope.TimeZoneId),
                 new QueryParameter(PostPathsParameter, query.Paths.ToArray()),
                 .. PopulationParameters(query.Population),
+                .. reading.Parameters(),
             ]);
 
     /// <summary>
@@ -3611,19 +3699,11 @@ public static class AnalyticsSqlCompiler
     {
         var holding = CalendarBuckets.Holding(granularity, "server_ts");
         var measured = MetricExpressions[metric];
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+        var kept = JudgedPeople.Among(KeptReports.Received, population);
 
         return $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}
+                {{KeptReports.PageViews}}{{kept.Following}}
             SELECT
                 {{CalendarBuckets.BeginningOf(granularity, "calendar_bucket")}} AS bucket,
                 value

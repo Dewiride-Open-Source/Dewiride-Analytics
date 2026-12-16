@@ -1,14 +1,9 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using ClickHouse.Driver;
 using ClickHouse.Driver.ADO.Parameters;
 using ClickHouse.Driver.ADO.Readers;
 using ClickHouse.Driver.Utility;
 using Dewiride.Analytics.Application.Keeping;
-using Dewiride.Analytics.Application.Telemetry;
 
 namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 
@@ -44,16 +39,11 @@ internal sealed class ClickHouseActivityKeeper(IClickHouseClient client, TimePro
         "kept_at",
     ];
 
-    private readonly ConcurrentDictionary<TimeSpan, string> fingerprints = new();
-
     /// <inheritdoc />
     /// <remarks>
-    /// The SHA-256 of the two statements a day is worked out and tallied by, and of the two lengths they
-    /// are bound with, so that a build which changes either statement, or an installation whose idle
-    /// timeout changes, works every day out again rather than reading days worked out another way.
+    /// <see cref="KeepingSqlCompiler.Fingerprint"/>, which every screen compares a day's record with too.
     /// </remarks>
-    public string FingerprintFor(TimeSpan idleTimeout) =>
-        fingerprints.GetOrAdd(idleTimeout, Fingerprint);
+    public string FingerprintFor(TimeSpan idleTimeout) => KeepingSqlCompiler.Fingerprint(idleTimeout);
 
     /// <inheritdoc />
     public async Task<DateOnly?> FirstReportDayAsync(Guid siteId, CancellationToken cancellationToken)
@@ -151,20 +141,6 @@ internal sealed class ClickHouseActivityKeeper(IClickHouseClient client, TimePro
         generations.IsEmpty
             ? Task.CompletedTask
             : ExecuteNonQueryAsync(KeepingSqlCompiler.CompileClear(siteId, generations), cancellationToken);
-
-    private static string Fingerprint(TimeSpan idleTimeout)
-    {
-        var described = string.Join(
-            '\n',
-            KeepingSqlCompiler.KeepingStatement,
-            KeepingSqlCompiler.TallyStatement,
-            Seconds(idleTimeout),
-            Seconds(VisitorKeys.LongestVisit));
-
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(described)));
-    }
-
-    private static string Seconds(TimeSpan span) => ((long)span.TotalSeconds).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// One record per day of a stretch, each with the tally of the reports its own working-out reads.

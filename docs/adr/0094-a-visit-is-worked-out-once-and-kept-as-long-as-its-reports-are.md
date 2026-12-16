@@ -5,10 +5,14 @@
 - **Applies to**: both editions. Adds the telemetry store's `reconciled_events` and `reconciled_days`
   (migration `0019_reports_with_their_visit_settled.sql`) and the background work that fills them
   (`ActivityKeepingWorker` → `ActivityKeeping` → `ClickHouseActivityKeeper`, statements from
-  `KeepingSqlCompiler`, settings `Dewiride:Keeping`). **No screen reads them yet.** This is the first
-  of two steps: what is kept is built and checked here, and the screens count from it in the step that
-  revises this record. Collects nothing new, changes no statement a screen asks, no verdict and no
-  ruleset, and nothing in `integrations/` or the tracker changes.
+  `KeepingSqlCompiler`, settings `Dewiride:Keeping`), and every statement that counts a stretch of
+  time reads them: `ClickHouseTelemetryQueries` asks which days are kept
+  (`KeepingSqlCompiler.CompileCoverage`), `KeptCoverage` decides where the stretch is split, and
+  `KeptReports` writes the reading. Built in two steps, each released on its own: the keeping first, in
+  shadow, then the reading. Collects nothing new and changes no verdict and no ruleset. One figure
+  changes on purpose, the number of visits in a stretch (below), and every month kept for the long
+  ranges is counted once more (`CountingRules` 5, posts 3, pages 2). Nothing in `integrations/` or the
+  tracker changes.
 - **Follows**: [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md), whose turns made a long
   range wait instead of fail, and named keeping visits once as what would make it quick.
 - **Rests on**: [0035](0035-a-visit-is-judged-on-all-of-itself.md), whose one-day reach is everything
@@ -26,7 +30,9 @@ software, the picture over time, a post's views, campaigns, visit shape and flow
 report was, once a website's server and the visitor's browser have both reported the same page
 (`ReconciledEvents.Reconciliation`, a dozen window sorts and an `ASOF` join), and grouping the reports
 into visits (`VisitGrouping`, six more). Both are done again by every card on every opening, and
-again for the comparison window. On a long range that work is the whole cost: [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md)
+again for the comparison window. On a long range the grouping is most of what a card counting visits
+costs, and the settling most of what every card costs wherever a website's server reports beside its
+visitors' browsers (measured below). [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md)
 measured **All time** for a website holding 1.32 million reports, more than three times the hosted
 service's largest, at 8.9 seconds for one reader and 45 for five, with the store's turns keeping it
 from failing rather than making it quick.
@@ -111,6 +117,45 @@ each copy is numbered among the reports sharing its identifier, in the order of 
 read, and matched by identifier and number: a report is kept exactly as often as it is stored, which
 is as often as every screen counts it.
 
+**A stretch is split once.** Before it counts a stretch, the engine reads the newest record of every
+day from two days before the stretch to its last, and the day of the oldest report held — one
+statement over a few hundred rows, and a read of the first rows of `events` in its own order. A day
+_holds_ where its newest record carries the running fingerprint, or where it is before the oldest
+report and has nothing to hold. The stretch is read from kept rows from its beginning up to the
+midnight of the first day that does not hold, and from that midnight to its end from the reports,
+worked out exactly as the keeper works them out, with the same reach on either side; the two parts are
+put together before anything is counted, and each report lands in exactly one. The midnight is a bound
+value, so the statement is the same shape whatever was kept: with everything kept, the guard on the
+reports to work out is false and the store reads none of them; with nothing kept, no kept row is read.
+The engine keeps the newest days first and a day is ready at 01:10 UTC two days after it, so a
+stretch's unkept days are almost always its last two; anything else — the hours after a release that
+changes the fingerprint, a day sent back by a correction to its reports — passes within the hour, and
+meanwhile the stretch is counted from its reports from the first such day on, exactly as before.
+Splitting once rather than around every unkept day keeps one shape, at the price of working out a
+little more in those hours.
+
+**A report is counted in the stretch it arrived in, a visit in the stretch it began in.** A report is
+kept under the day its visit began, which is its own day or one of the two before it, so a question
+that counts reports (`KeptCoverage.ForReports`) reads a day from kept rows only where that day and the
+two before it hold. A visit is kept whole under the day it began, so a question that counts visits
+(`ForVisits`) reads a day wherever that day holds, and takes every report of a kept visit whatever day
+it arrived on. The overview's figures, pages, places, sources, devices, software, the picture over
+time, reading, a post's views and every page count reports; visit shape, entry and exit pages and
+campaigns count visits.
+
+**People are found as before for reports, and by their visit for visits.** A question about people
+that counts reports keeps the match it always made: each report against the span of a verdict of its
+visitor. One that counts visits matches each visit to its verdict by the visitor and the instant the
+visit began, the two halves of the verdict's own name, so a visit is a person's exactly when its
+verdict says so, and only verdicts of visits beginning in the stretch are read.
+
+**A month is counted as a screen counts it.** The counting of a month's figures, its posts and its
+busiest pages reads the same selection of reports the screens read, with nothing kept
+(`KeptCoverage.Nothing`), so a page is counted alike in a month kept for the long ranges and on any
+screen. That changes the statements a month is counted by, and with them `CountingRules`: after the
+release every month whose reports are still held is counted once more, as
+[0064](0064-a-month-outlives-the-reports-it-was-counted-from.md) recounts any month whose rules moved.
+
 **Two departures from the plan, both deliberate.**
 
 - _The record of kept days lives beside the rows, in the telemetry store, not in PostgreSQL._ A backup
@@ -125,8 +170,9 @@ is as often as every screen counts it.
   other generation is cleared as replaced; nothing is counted twice, because nothing reads two
   generations of one day.
 
-**Switching it off.** `Dewiride__Keeping__Enabled: "false"` keeps nothing new and deletes nothing
-kept. Nothing is lost by it: every day can still be worked out from its reports.
+**Switching it off.** `Dewiride__Keeping__Enabled: "false"` keeps nothing new, reads nothing kept and
+deletes nothing kept. Nothing is lost by it: every stretch is worked out from its reports, with the
+same reach and the same rule of ownership, and gives the same figures.
 
 ## The retention envelope
 
@@ -137,6 +183,11 @@ names, so a row still held is always named by its record. Both go when the websi
 account's records are deleted, before the reports do, records first, so a removal that stops part-way
 never leaves a record naming rows that are gone.
 
+At the far edge the two deletions need not land together. Each table drops a report past its twelve
+months when its part is next merged, and a kept row already past them when it is written is not written
+at all, so until `events` is merged a report at the very start of **All time** can be counted by a
+statement that works it out and not by one that reads it kept. Nothing is kept longer than its report.
+
 A stretch is begun only while nothing can remove its website, and one window is accepted, of the kind
 [0013](0013-removing-a-website.md) accepts for verdicts. A statement already running in the store
 when the engine stops runs on to its end without it, and the hold on the website ends with the
@@ -145,6 +196,8 @@ read it, because no screen can ask about a website that no longer exists, and it
 as the reports it was worked out from are.
 
 ## Measured
+
+### Keeping
 
 On a throwaway ClickHouse 26.3 store, with the statements exactly as the engine sends them, one thread
 each. The first website comes from [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md)'s
@@ -188,19 +241,98 @@ have been affected.
 The kept rows took 55 bytes a row on disk beside the reports' 69 on the trial store. On the hosted
 service the reports take 40 MiB for 481,294 rows, so the copy adds a few tens of MiB.
 
-## What it does not do yet
+### Reading
 
-- **No screen reads the kept rows.** In the next step a range's cards take the kept rows of every day
-  whose newest record carries the running fingerprint, work the remaining days — usually the newest
-  one or two — out from their reports with the same reach and the same rule of ownership, and group
-  kept rows into visits by `(visitor_key, visit_started_at)` instead of grouping again.
-- **One number will change then, on purpose.** A range's cards read reports from the range's first
-  instant, so a visit already under way at that instant is counted inside the range as a remainder
-  beginning there — the defect [0019](0019-a-window-that-opens-inside-a-visit.md) removed from judging.
-  Under the rule of ownership a visit is counted once, in the range it began in. The difference will be
-  measured on the hosted service, and kept and worked-out answers compared website by website, before
-  any screen changes.
-- Live, a single visit, the visit list's nine facts and the verdicts are not touched by either step.
+**The figures, on the hosted service.** Read-only, on 2026-12-16, with every website's days kept at
+one fingerprint from its first report to 14 December. Eight statements — the overview's figures,
+pages, visits and campaigns, and the overview's figures, visits, sending sites and entry pages for
+people — were each asked of all seven websites over three stretches ending at 13:00 UTC: the last 90
+days and this year in UTC, and the last 30 days in India. Each was asked three ways: reading kept
+days, working everything out with nothing kept, and as the statement the hosted service ran that day.
+In all 168, reading kept days and working everything out gave the same rows. Every count of reports
+was also the same as the hosted service's that day. Fifteen answers differed from it, all of them
+counts of visits, which now count a visit once, in the stretch it began in, and match it to its
+verdict as a whole:
+
+| Website | Stretch                       | Visits / one-page visits / page views, that day | Now                       |
+| ------- | ----------------------------- | ----------------------------------------------- | ------------------------- |
+| largest | last 90 days                  | 85,136 / 77,350 / 134,656                       | 85,132 / 77,346 / 134,652 |
+| largest | last 90 days, people          | 24,006 / 21,942 / 27,605                        | 23,998 / 21,953 / 27,571  |
+| largest | this year                     | 87,019 / 79,051 / 136,892                       | 87,015 / 79,047 / 136,888 |
+| largest | this year, people             | 25,023 / 22,843 / 28,856                        | 25,015 / 22,854 / 28,822  |
+| largest | last 30 days, India           | 68,995 / 62,732 / 109,164                       | 68,990 / 62,728 / 109,157 |
+| largest | last 30 days, India, people   | 18,390 / 16,830 / 20,878                        | 18,382 / 16,839 / 20,846  |
+| third   | this year, people             | 1,193 / 1,053 / 1,602                           | 1,192 / 1,052 / 1,601     |
+| fifth   | 90 days and this year, people | 33 / 5 / 148                                    | 33 / 5 / 147              |
+| second  | 90 days and this year, people | 294 / 250 / 385                                 | 294 / 251 / 384           |
+
+The entry pages of people moved with them, on the largest website in every stretch and on the third
+this year.
+
+**The time, on the hosted service.** The largest website's year, each statement alone, the second of
+two runs:
+
+| Card                  | That day's statement | Reading kept days |
+| --------------------- | -------------------- | ----------------- |
+| Overview              | 0.32 s, 55 MiB       | 0.38 s, 67 MiB    |
+| Overview, people      | 0.54 s, 122 MiB      | 0.67 s, 126 MiB   |
+| Pages                 | 0.48 s, 59 MiB       | 0.45 s, 71 MiB    |
+| Sending sites, people | 1.05 s, 114 MiB      | 1.12 s, 114 MiB   |
+| Visits                | 1.50 s, 253 MiB      | 0.51 s, 115 MiB   |
+| Visits, people        | 1.47 s, 270 MiB      | 0.87 s, 127 MiB   |
+| Entry pages, people   | 1.68 s, 269 MiB      | 1.05 s, 130 MiB   |
+| Campaigns             | 1.33 s, 220 MiB      | 0.77 s, 115 MiB   |
+
+No website on the hosted service reported from its own server that day, so working out whose each
+report was cost it almost nothing: the cards that count reports took as long either way, up to a tenth
+of a second longer reading kept days. The cards that count visits took about half the time and half
+the memory.
+
+**On the trial store.** The first website of the keeping trial, and a second made from it as a
+WordPress site with a server key reports: the same reports and, for every page view, the server's own
+report of delivering it, under the same name and visitor a fifth of a second earlier — 1,979,427
+reports in all. Each website had a verdict for every visit kept, seven in ten of them people's. Every
+statement as the engine sends it, with the shipped store's limits for one statement and two threads,
+over the year to 16 December 14:00 UTC in India, each asked twice and the second timed; "worked out"
+is the same statement with nothing kept, the work every statement did before.
+
+| Card             | Browser only, worked out | Browser only, kept | With its server, worked out | With its server, kept |
+| ---------------- | ------------------------ | ------------------ | --------------------------- | --------------------- |
+| Overview         | 0.77 s, 180 MiB          | 0.54 s, 199 MiB    | 2.48 s, 443 MiB             | 0.58 s, 202 MiB       |
+| Pages            | 0.76 s, 180 MiB          | 0.58 s, 206 MiB    | 2.63 s, 440 MiB             | 0.57 s, 209 MiB       |
+| Countries        | 0.95 s, 218 MiB          | 0.59 s, 274 MiB    | 2.60 s, 438 MiB             | 0.60 s, 278 MiB       |
+| Source kinds     | 3.14 s, 515 MiB          | 3.39 s, 532 MiB    | 5.14 s, 522 MiB             | 3.20 s, 524 MiB       |
+| Visits           | 2.53 s, 318 MiB          | 0.46 s, 114 MiB    | 5.25 s, 485 MiB             | 0.52 s, 122 MiB       |
+| Entry pages      | 2.91 s, 351 MiB          | 0.66 s, 188 MiB    | 5.46 s, 509 MiB             | 0.70 s, 196 MiB       |
+| Campaigns        | 3.06 s, 327 MiB          | 0.76 s, 189 MiB    | 5.08 s, 552 MiB             | 0.67 s, 200 MiB       |
+| Overview, people | 1.38 s, 403 MiB          | 1.12 s, 407 MiB    | 3.04 s, 473 MiB             | 1.24 s, 407 MiB       |
+| Visits, people   | 4.23 s, 404 MiB          | 1.12 s, 408 MiB    | 6.14 s, 517 MiB             | 1.35 s, 400 MiB       |
+
+The fourteen statements of the overview's people-only cards, asked three at a time as the shipped
+turns allow, from the first asked to the last answered:
+
+| Website         | Worked out                         | Kept                               |
+| --------------- | ---------------------------------- | ---------------------------------- |
+| Browser only    | 15.6 s, 35.2 s of the store's time | 10.1 s, 20.3 s of the store's time |
+| With its server | 36.7 s, 96.8 s of the store's time | 11.2 s, 23.0 s of the store's time |
+
+Reading kept days takes the settling of identity and the grouping into visits out of every card, and
+what is left is each card's own counting. That is now most of the cost, and it is the same with or
+without kept rows. On the trial year, matching each report to its visitor's verdicts made every
+people-only card ask about 400 MiB, and the sources cards' work on every report's referrer about three
+seconds and 520 MiB.
+
+## What it does not do
+
+- Live, a single visit, the visit list and its nine facts, and the verdicts read reports as before:
+  each reads a few hours or one visit, where nothing kept would save anything.
+- The people-only cards still match every report to its visitor's verdicts, and the sources cards
+  still read every report's referrer. On a website three times the hosted service's largest, three
+  people-only cards at once ask about 1.2 GiB, more than the shipped 2 GiB store has free beside what
+  it holds at rest. There [0091](0091-a-screen-waits-its-turn-at-the-telemetry-store.md)'s turns wait
+  and ask again, a card still refused says it is taking longer than usual, and giving the store more
+  memory, as that record describes, is the remedy. This was so before kept rows were read, and is
+  unchanged by them.
 
 ## Consequences
 
@@ -212,9 +344,15 @@ service the reports take 40 MiB for 481,294 rows, so the copy adds a few tens of
   From then on, one statement a day per website, an hourly tally, and the deletion of replaced
   generations.
 - A statement that fails leaves its days as they were, logs an error naming the website and the days,
-  and is tried again on a later run, as above; the days after it are kept regardless, and no screen is
-  affected.
-- A correction made by hand to reports already kept is found by the next hourly comparison.
+  and is tried again on a later run, as above; the days after it are kept regardless, and screens count
+  the days it left from their reports meanwhile.
+- A correction made by hand to reports already kept is found by the next hourly comparison, and screens
+  count the days it reached from their reports until they are worked out again.
+- Every question about a stretch asks the store one small statement first: which of its days are kept.
+- The visits of a stretch no longer include those under way when it began — a few in tens of thousands
+  on the hosted service — and a people-only count of visits matches each visit to its verdict whole.
+  Every count of reports is unchanged.
+- After the release, every month whose reports are still held is counted once more.
 - `KeepingSqlCompilerTests` hold the statements; `DaysToKeepTests` which days are ready, chosen and
   shared into statements; `GenerationsToClearTests` which rows go and when; `ActivityKeepingTests` (in
   `Application.Tests`) a run, its order, its failures and how far it got; `ActivityKeepingWorkerTests`
@@ -227,3 +365,11 @@ service the reports take 40 MiB for 481,294 rows, so the copy adds a few tens of
   `TelemetrySchemaTests.Kept_Activity_Expires_With_Its_Reports_And_Holds_Nothing_More` and
   `A_Kept_Day_Is_Read_From_Its_Newest_Record_Which_Outlasts_Its_Rows` the tables; and
   `TelemetryPurgeTests.The_Days_Kept_For_A_Site_Go_With_It_And_Nobody_Elses_Do` the removal.
+- `KeptCoverageTests` hold where a stretch is split and which generations it reads;
+  `KeepingSqlCompilerTests.Kept_Coverage` and `A_Fingerprint_Names_One_Way_Of_Working_A_Day_Out` the
+  question of which days are kept and the fingerprint; `AnalyticsSqlCompilerTests` and
+  `ConsolidationSqlCompilerTests` every statement that reads kept rows; and, against real stores,
+  `KeptReadingTests` every card counted from kept days equal to the same card worked out from its
+  reports, in three time zones and over stretches crossing their midnights, a day kept by another build
+  read from its reports, a question asked while its days are worked out again counting every report
+  once, and a report deleted from a kept day counted nowhere once the day is worked out again.

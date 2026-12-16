@@ -214,7 +214,36 @@ internal static class SendingSites
     /// <c>source_address</c>, <c>sending_host</c>, <c>source_site</c> and <c>source_channel</c>.
     /// </returns>
     public static string Of(string window, params string[] carried) =>
-        Reduction(window, string.Join($",{ColumnIndent}", carried));
+        Reduction(
+            $"events\n        WHERE site_id = {{site_id:UUID}}{ConditionIndent}{window}",
+            string.Join($",{ColumnIndent}", carried),
+            "windowed");
+
+    /// <summary>
+    /// Writes the same reduction over a selection the calling statement has already read, ending in a
+    /// selection of its own naming.
+    /// </summary>
+    /// <remarks>
+    /// The reduction reads each report on its own, so it gives a report the same sending site whether
+    /// it is applied to the reports as they arrive or to a selection that has settled whose they were
+    /// first — which is how a statement reading kept rows beside reports worked out applies it to both
+    /// at once.
+    /// </remarks>
+    /// <param name="selection">
+    /// The selection to read, carrying <c>referrer</c>, <c>referrer_domain</c> and
+    /// <paramref name="carried"/>. A fixed identifier written by a compiler in this assembly and never
+    /// by a caller.
+    /// </param>
+    /// <param name="end">What the last of the three expressions is called. Fixed in the same way.</param>
+    /// <param name="carried">
+    /// The columns of the selection the calling statement needs carried through. Fixed in the same way.
+    /// </param>
+    /// <returns>
+    /// Three expressions ending in <paramref name="end"/>, which carries <paramref name="carried"/> plus
+    /// <c>source_address</c>, <c>sending_host</c>, <c>source_site</c> and <c>source_channel</c>.
+    /// </returns>
+    public static string After(string selection, string end, params string[] carried) =>
+        Reduction(selection, string.Join($",{ColumnIndent}", carried), end);
 
     /// <summary>
     /// What the reduction needs bound: the measured site's own address, the catalogue as three
@@ -258,7 +287,7 @@ internal static class SendingSites
     public static SourceChannel KindOf(string stored) =>
         TrafficSources.Kinds.TryGetValue(stored, out var kind) ? kind : SourceChannel.Direct;
 
-    private static string Reduction(string window, string columns) => $$"""
+    private static string Reduction(string source, string columns, string end) => $$"""
         arrived AS
             (
                 SELECT
@@ -273,9 +302,7 @@ internal static class SendingSites
                             substring(referrer_domain, 5),
                             referrer_domain),
                         '') AS sending_host
-                FROM events
-                WHERE site_id = {site_id:UUID}
-                  AND {{window}}
+                FROM {{source}}
             ),
             named AS
             (
@@ -295,7 +322,7 @@ internal static class SendingSites
                         sending_name) AS catalogue_key
                 FROM arrived
             ),
-            windowed AS
+            {{end}} AS
             (
                 SELECT
                     {{columns}},

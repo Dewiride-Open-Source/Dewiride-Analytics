@@ -319,14 +319,14 @@ public interface ITelemetryQueries
         SiteVisitFacetsQuery query,
         CancellationToken cancellationToken);
 
-    /// <summary>Returns the campaigns a window's judged visits arrived from.</summary>
+    /// <summary>Returns the advertising campaigns a window's judged visits arrived from.</summary>
     /// <param name="scope">Proof the caller may read this site.</param>
     /// <param name="query">The window, and how many campaigns to carry back.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>
     /// The busiest campaigns, each with its visits by what they were concluded to be, and the visits
-    /// that named no campaign counted the same way. Both are empty where the window holds no judged
-    /// visit whose activity is still in the telemetry store.
+    /// no advert brought counted the same way. Both are empty where the window holds no judged visit
+    /// whose activity is still in the telemetry store.
     /// </returns>
     Task<SiteCampaigns> GetSiteCampaignsAsync(
         TenantScope scope,
@@ -639,18 +639,19 @@ public sealed record VisitFacets
 public readonly record struct VisitDetailCount<T>(T Value, long Visits);
 
 /// <summary>
-/// The campaigns a window's judged visits arrived from, and the visits that named none.
+/// The advertising campaigns a window's judged visits arrived from, and the visits no advert
+/// brought.
 /// </summary>
 /// <remarks>
-/// The visits that named no campaign sit beside the list rather than on it, because they are not a
-/// campaign: they are everything else the window held, and what share of it campaigns brought is
+/// The visits no advert brought sit beside the list rather than on it, because they are not a
+/// campaign: they are everything else the window held, and what share of it advertising brought is
 /// the first question asked of the list.
 /// </remarks>
 /// <param name="Campaigns">The busiest campaigns, busiest first.</param>
-/// <param name="Untagged">The visits that named no campaign, by what they were concluded to be.</param>
+/// <param name="Unattributed">The visits no advert brought, by what they were concluded to be.</param>
 public sealed record SiteCampaigns(
     ImmutableArray<CampaignVisits> Campaigns,
-    ImmutableArray<CategoryVisits> Untagged)
+    ImmutableArray<CategoryVisits> Unattributed)
 {
     /// <summary>A window that holds no judged visits.</summary>
     public static SiteCampaigns Nothing { get; } = new([], []);

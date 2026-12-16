@@ -229,10 +229,9 @@ WITH
             argMinIf(
                 (campaign_source, campaign_medium, campaign_name, ad_network),
                 (server_ts, event_id),
-                campaign_source != ''
-                    OR campaign_medium != ''
-                    OR campaign_name != ''
-                    OR ad_network != '') AS campaign
+                ad_network != ''
+                    OR match(campaign_medium, '(?i)^(.*cp.*|ppc|retargeting|paid.*|display|banner|expandable|interstitial)$')
+                    OR positionCaseInsensitive(campaign_name, 'cross-network') > 0) AS campaign
         FROM opened
         GROUP BY visitor_key, visit_ordinal
         HAVING min(server_ts) >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
@@ -263,7 +262,7 @@ WITH
             campaign,
             category,
             visits,
-            toUInt8(campaign = ('', '', '', '')) AS untagged,
+            toUInt8(campaign = ('', '', '', '')) AS unattributed,
             sum(visits) OVER (PARTITION BY campaign) AS campaign_visits
         FROM verdicts_by_campaign
     ),
@@ -271,7 +270,7 @@ WITH
     (
         SELECT
             *,
-            dense_rank() OVER (PARTITION BY untagged ORDER BY campaign_visits DESC, campaign) AS place
+            dense_rank() OVER (PARTITION BY unattributed ORDER BY campaign_visits DESC, campaign) AS place
         FROM totalled
     )
 SELECT
@@ -281,10 +280,10 @@ SELECT
     campaign.4 AS network,
     category,
     visits,
-    untagged
+    unattributed
 FROM placed
-WHERE untagged OR place <= {limit:UInt32}
-ORDER BY untagged, place, visits DESC, category
+WHERE unattributed OR place <= {limit:UInt32}
+ORDER BY unattributed, place, visits DESC, category
 
 --- bound values ---
 site_id = 0197c0de-0000-7000-8000-000000000001

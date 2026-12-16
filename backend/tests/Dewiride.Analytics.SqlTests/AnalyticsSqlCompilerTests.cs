@@ -4009,23 +4009,41 @@ public sealed partial class AnalyticsSqlCompilerTests
 
         campaign.Should().Contain("argMinIf(");
         campaign.Should().Contain("(server_ts, event_id)");
-        campaign.Should().Contain("campaign_source != ''");
-        campaign.Should().Contain("ad_network != ''");
         campaign.Should().NotContain("opens_page");
     }
 
     /// <summary>
+    /// A campaign is an advert somebody paid for: a network's click identifier, a medium the paid
+    /// channels of the most widely used analytics tool accept, in any case, or a campaign that names
+    /// itself as running across every placement. A source alone — the one an assistant appends to the
+    /// links it gives — names none, and neither does a newsletter's medium.
+    /// </summary>
+    [Fact]
+    public void A_Campaign_Is_Only_An_Advert_Somebody_Paid_For()
+    {
+        var sql = AnalyticsSqlCompiler.Compile(Scope(), Campaigns()).Sql;
+        var opens = sql.IndexOf("campaigned AS", StringComparison.Ordinal);
+        var campaign = sql[opens..sql.IndexOf(") AS campaign", opens, StringComparison.Ordinal)];
+
+        campaign.Should().Contain("ad_network != ''");
+        campaign.Should().Contain(
+            "match(campaign_medium, '(?i)^(.*cp.*|ppc|retargeting|paid.*|display|banner|expandable|interstitial)$')");
+        campaign.Should().Contain("positionCaseInsensitive(campaign_name, 'cross-network') > 0");
+        campaign.Should().NotContain("campaign_source != ''");
+    }
+
+    /// <summary>
     /// A campaign's names are written by whoever made the link, so how many a window holds is theirs
-    /// to decide. Only the busiest are kept, and the visits that named none are kept beside them
+    /// to decide. Only the busiest are kept, and the visits no advert brought are kept beside them
     /// whatever their number, because they are not one of the campaigns being placed.
     /// </summary>
     [Fact]
-    public void Only_The_Busiest_Campaigns_Are_Kept_And_The_Visits_Naming_None_Always_Are()
+    public void Only_The_Busiest_Campaigns_Are_Kept_And_The_Visits_No_Advert_Brought_Always_Are()
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), Campaigns());
 
-        statement.Sql.Should().Contain("WHERE untagged OR place <= {limit:UInt32}");
-        statement.Sql.Should().Contain("PARTITION BY untagged ORDER BY campaign_visits DESC, campaign");
+        statement.Sql.Should().Contain("WHERE unattributed OR place <= {limit:UInt32}");
+        statement.Sql.Should().Contain("PARTITION BY unattributed ORDER BY campaign_visits DESC, campaign");
         statement.Parameters.Should().ContainSingle(parameter => parameter.Name == "limit")
             .Which.Value.Should().Be((uint)SiteCampaignsQuery.MostCampaigns);
     }

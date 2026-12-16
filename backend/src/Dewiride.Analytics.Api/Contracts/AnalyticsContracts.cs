@@ -652,7 +652,8 @@ public sealed record VisitFacetsResponse(
 public sealed record VisitDetailRow(string Value, long Visits);
 
 /// <summary>
-/// The campaigns a period's judged visits arrived from, and the visits that named none.
+/// The advertising campaigns a period's judged visits arrived from, and the visits no advert
+/// brought.
 /// </summary>
 /// <remarks>
 /// A campaign's names were written by whoever made the link it was opened from, so they are text to
@@ -663,12 +664,12 @@ public sealed record VisitDetailRow(string Value, long Visits);
 /// <param name="From">Inclusive start of the period, by when each visit began.</param>
 /// <param name="To">Exclusive end of the period.</param>
 /// <param name="Campaigns">The busiest campaigns, busiest first.</param>
-/// <param name="Untagged">The visits that named no campaign, by what they were concluded to be.</param>
+/// <param name="Unattributed">The visits no advert brought, by what they were concluded to be.</param>
 public sealed record CampaignsResponse(
     DateTimeOffset From,
     DateTimeOffset To,
     IReadOnlyList<CampaignRow> Campaigns,
-    IReadOnlyList<CampaignVerdict> Untagged);
+    IReadOnlyList<CampaignVerdict> Unattributed);
 
 /// <summary>
 /// One campaign, and the visits it brought by what they were concluded to be.

@@ -107,21 +107,13 @@ public static class ConsolidationSqlCompiler
     {
         ArgumentNullException.ThrowIfNull(month);
 
-        var kept = JudgedPeople.Among(ReconciledEvents.Identified, population);
+        var kept = JudgedPeople.Among(KeptReports.Received, population);
         var day = CalendarBuckets.Holding(TimeGranularity.Day, "server_ts");
         var hour = CalendarBuckets.Holding(TimeGranularity.Hour, "server_ts");
 
         var sql = $$"""
             WITH
-                windowed AS
-                (
-                    SELECT kind, surface, path, visitor_key, correlation_id, server_ts
-                    FROM events
-                    WHERE site_id = {site_id:UUID}
-                      AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-                      AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-                ),
-                {{ReconciledEvents.Reconciliation}}{{kept.Following}}
+                {{KeptReports.PageViews}}{{kept.Following}}
             SELECT
                 cut,
                 day,
@@ -188,6 +180,7 @@ public static class ConsolidationSqlCompiler
                 .. StatementBindings.Window(month.SiteId, month.Window),
                 new QueryParameter(StatementBindings.TimeZone, month.TimeZoneId),
                 .. StatementBindings.Population(population),
+                .. FromReports(month),
             ]);
     }
 
@@ -274,7 +267,11 @@ public static class ConsolidationSqlCompiler
 
         return new CompiledStatement(
             $"{PostViewsStatement.Text(population)}\n{Restraint}",
-            PostViewsStatement.Bound(month.SiteId, month.Window, population));
+            PostViewsStatement.Bound(
+                month.SiteId,
+                month.Window,
+                population,
+                KeptCoverage.Nothing.ForReports(month.Window)));
     }
 
     /// <summary>
@@ -334,7 +331,7 @@ public static class ConsolidationSqlCompiler
                             visitors AS seen_by
                         FROM
                         (
-                            {{PostViewsStatement.ByPathWithVisitors(ReconciledEvents.Identified, 16)}}
+                            {{PostViewsStatement.ByPathWithVisitors(KeptReports.Received, 16)}}
                         )
                         UNION ALL
                         SELECT
@@ -393,6 +390,7 @@ public static class ConsolidationSqlCompiler
             [
                 .. StatementBindings.Window(month.SiteId, month.Window),
                 StatementBindings.LongestVisit(),
+                .. FromReports(month),
             ]);
     }
 
@@ -422,4 +420,17 @@ public static class ConsolidationSqlCompiler
 
     /// <summary>Writes a whole number as a statement holds it.</summary>
     private static string Literal(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Binds a month's statement to read none of its days from kept rows.
+    /// </summary>
+    /// <remarks>
+    /// A month is counted once and kept long after its reports are gone, so it is counted from the reports
+    /// themselves, by the same selection the dashboard reads the month with — which reads them from kept
+    /// rows where it can, and arrives at the same figures either way.
+    /// </remarks>
+    /// <param name="month">The month.</param>
+    /// <returns>The values the selection binds.</returns>
+    private static QueryParameter[] FromReports(MonthToCount month) =>
+        KeptCoverage.Nothing.ForReports(month.Window).Parameters();
 }

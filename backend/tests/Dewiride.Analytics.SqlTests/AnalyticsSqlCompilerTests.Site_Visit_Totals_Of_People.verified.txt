@@ -4,16 +4,17 @@ WITH
     (
         SELECT
             event_id,
-            surface,
             visitor_key,
-            correlation_id,
             server_ts,
+            path,
             kind,
-            path
+            surface,
+            correlation_id
         FROM events
         WHERE site_id = {site_id:UUID}
-          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + {idle_seconds:Int64} * 1000, 'UTC')
+          AND {kept_before_ms:Int64} < {to_ms:Int64}
+          AND server_ts >= fromUnixTimestamp64Milli({kept_before_ms:Int64} - ({longest_visit_seconds:Int64} + 1800) * 1000, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + ({longest_visit_seconds:Int64} + {idle_seconds:Int64} + 1800) * 1000, 'UTC')
     ),
     stamped AS
     (
@@ -137,35 +138,6 @@ WITH
         ASOF LEFT JOIN linked ON windowed.visitor_key = linked.reported_key
             AND toUnixTimestamp64Milli(windowed.server_ts) >= linked.changed_ms
     ),
-    people AS
-    (
-        SELECT
-            splitByChar(':', session_key)[1] AS visitor_key,
-            began,
-            ended
-        FROM
-        (
-            SELECT
-                session_key,
-                argMax(category, (ruleset_major, ruleset_minor, classified_at)) AS category,
-                argMax(started_at, (ruleset_major, ruleset_minor, classified_at)) AS began,
-                argMax(ended_at, (ruleset_major, ruleset_minor, classified_at)) AS ended
-            FROM session_classifications
-            WHERE site_id = {site_id:UUID}
-              AND started_at >= fromUnixTimestamp64Milli({from_ms:Int64} - {longest_visit_seconds:Int64} * 1000, 'UTC')
-              AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-            GROUP BY session_key
-        )
-        WHERE category = 'LikelyHuman'
-    ),
-    attributed AS
-    (
-        SELECT identified.*
-        FROM identified
-        INNER JOIN people ON identified.visitor_key = people.visitor_key
-        WHERE identified.server_ts >= people.began
-          AND identified.server_ts <= people.ended
-    ),
     reported AS
     (
         SELECT
@@ -174,7 +146,7 @@ WITH
                 PARTITION BY visitor_key, path
                 ORDER BY server_ts, kind != 'PageView', event_id
                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS arrival_ms
-        FROM attributed
+        FROM identified
         WHERE visitor_key != ''
     ),
     ordered AS
@@ -247,19 +219,81 @@ WITH
                 ORDER BY is_second_sighting, kind != 'PageView', server_ts, event_id) = 1 AS opens_page
         FROM paged
     ),
+    visited AS
+    (
+        SELECT
+            event_id,
+            visitor_key,
+            server_ts,
+            path,
+            assumeNotNull(visit_started_at) AS visit_started_at,
+            opens_page
+        FROM reconciled_events
+        WHERE site_id = {site_id:UUID}
+          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli(least({to_ms:Int64}, {kept_before_ms:Int64}) + ({longest_visit_seconds:Int64} + {idle_seconds:Int64} + 1800) * 1000, 'UTC')
+          AND visit_started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+          AND visit_started_at < fromUnixTimestamp64Milli(least({to_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND (owned_day, generation) IN (SELECT toDate(kept.1), toUUID(kept.2) FROM (SELECT arrayJoin(arrayZip({kept_days:Array(String)}, {kept_generations:Array(String)})) AS kept))
+        UNION ALL
+        SELECT
+            event_id,
+            visitor_key,
+            server_ts,
+            path,
+            visit_started_at,
+            opens_page
+        FROM
+        (
+            SELECT
+                *,
+                min(server_ts) OVER (PARTITION BY visitor_key, visit_ordinal) AS visit_started_at
+            FROM opened
+        )
+        WHERE visit_started_at >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND visit_started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+    ),
+    people AS
+    (
+        SELECT
+            splitByChar(':', session_key)[1] AS visitor_key,
+            began,
+            ended
+        FROM
+        (
+            SELECT
+                session_key,
+                argMax(category, (ruleset_major, ruleset_minor, classified_at)) AS category,
+                argMax(started_at, (ruleset_major, ruleset_minor, classified_at)) AS began,
+                argMax(ended_at, (ruleset_major, ruleset_minor, classified_at)) AS ended
+            FROM session_classifications
+            WHERE site_id = {site_id:UUID}
+              AND started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+              AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+            GROUP BY session_key
+        )
+        WHERE category = 'LikelyHuman'
+    ),
+    attributed AS
+    (
+        SELECT visited.*
+        FROM visited
+        INNER JOIN people
+            ON visited.visitor_key = people.visitor_key
+           AND visited.visit_started_at = people.began
+        WHERE visited.server_ts <= people.ended
+    ),
     reconstructed AS
     (
         SELECT
-            min(server_ts) AS started_at,
+            visit_started_at AS started_at,
             max(server_ts) AS ended_at,
             toInt64(countIf(opens_page)) AS page_count,
             argMinIf(path, (server_ts, event_id), opens_page) AS entry_path,
             argMaxIf(path, (server_ts, event_id), opens_page) AS exit_path
-        FROM opened
-        GROUP BY visitor_key, visit_ordinal
-        HAVING started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-           AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
-           AND ended_at < fromUnixTimestamp64Milli({settled_ms:Int64}, 'UTC')
+        FROM attributed
+        GROUP BY visitor_key, visit_started_at
+        HAVING ended_at < fromUnixTimestamp64Milli({settled_ms:Int64}, 'UTC')
     )
 SELECT
     toInt64(count()) AS visits,
@@ -274,3 +308,6 @@ to_ms = 1778198400000
 idle_seconds = 1800
 settled_ms = 1778196600000
 longest_visit_seconds = 86400
+kept_before_ms = 1777593600000
+kept_days = []
+kept_generations = []

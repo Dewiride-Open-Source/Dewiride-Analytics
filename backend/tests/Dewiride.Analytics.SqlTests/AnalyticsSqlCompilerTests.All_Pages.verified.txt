@@ -2,11 +2,18 @@
 WITH
     windowed AS
     (
-        SELECT kind, surface, path, visitor_key, correlation_id, server_ts
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            server_ts,
+            correlation_id
         FROM events
         WHERE site_id = {site_id:UUID}
-          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+          AND {kept_before_ms:Int64} < {to_ms:Int64}
+          AND server_ts >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}) - 1800 * 1000, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + 1800 * 1000, 'UTC')
     ),
     stamped AS
     (
@@ -130,6 +137,30 @@ WITH
         ASOF LEFT JOIN linked ON windowed.visitor_key = linked.reported_key
             AND toUnixTimestamp64Milli(windowed.server_ts) >= linked.changed_ms
     ),
+    received AS
+    (
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            server_ts
+        FROM reconciled_events
+        WHERE site_id = {site_id:UUID}
+          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli(least({to_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND (owned_day, generation) IN (SELECT toDate(kept.1), toUUID(kept.2) FROM (SELECT arrayJoin(arrayZip({kept_days:Array(String)}, {kept_generations:Array(String)})) AS kept))
+        UNION ALL
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            server_ts
+        FROM identified
+        WHERE server_ts >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+    ),
     reported AS
     (
         SELECT
@@ -144,7 +175,7 @@ WITH
                     countIf(kind = 'PageView' AND surface IN ('BrowserTracker', 'NoScriptPixel')),
                     countIf(kind = 'PageView' AND surface NOT IN ('BrowserTracker', 'NoScriptPixel'))) AS delivered,
                 if(visitor_key = '', countIf(kind = 'PageView'), delivered) AS page_views
-            FROM identified
+            FROM received
             GROUP BY path, visitor_key
         )
         GROUP BY path
@@ -216,3 +247,6 @@ before = 2026-05-01
 words = []
 limit = 25
 offset = 0
+kept_before_ms = 1777593600000
+kept_days = []
+kept_generations = []

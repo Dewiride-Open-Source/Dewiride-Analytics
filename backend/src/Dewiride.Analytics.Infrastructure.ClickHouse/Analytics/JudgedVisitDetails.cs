@@ -6,12 +6,12 @@ namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// None of this is stored. A verdict is kept because it cannot be worked out again; these nine
-/// facts are the opposite, and every one of them is already derived from activity for the account
-/// a reader is shown when they open a visit. Keeping a second copy beside the verdict would create
-/// something able to disagree with the events, and would freeze the two catalogues at the moment
-/// the visit was judged — so correcting an entry would leave the same visit filed one way on a card
-/// and another way in a list, depending only on when it happened to arrive.
+/// None of this is stored beside the verdict. A verdict is kept because it cannot be worked out
+/// again; these nine facts are the opposite, and every one of them is already derived from activity
+/// for the account a reader is shown when they open a visit. Keeping a second copy beside the
+/// verdict would create something able to disagree with the events, and would freeze the two
+/// catalogues at the moment the visit was judged — so correcting an entry would leave the same visit
+/// filed one way on a card and another way in a list, depending only on when it happened to arrive.
 /// </para>
 /// <para>
 /// Every expression here is deliberately one already used elsewhere, because a value picked off a

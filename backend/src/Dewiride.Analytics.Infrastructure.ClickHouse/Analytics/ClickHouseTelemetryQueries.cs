@@ -6,10 +6,13 @@ using ClickHouse.Driver.ADO.Parameters;
 using ClickHouse.Driver.ADO.Readers;
 using ClickHouse.Driver.Utility;
 using Dewiride.Analytics.Application.Analytics;
+using Dewiride.Analytics.Application.Keeping;
+using Dewiride.Analytics.Application.Sessions;
 using Dewiride.Analytics.Application.Tenancy;
 using Dewiride.Analytics.Classification;
 using Dewiride.Analytics.Classification.Sessions;
 using Dewiride.Analytics.Domain.Telemetry;
+using Microsoft.Extensions.Options;
 using Column = Dewiride.Analytics.Infrastructure.ClickHouse.Analytics.AnalyticsSqlCompiler.LiveVisitorColumn;
 
 namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
@@ -20,21 +23,29 @@ namespace Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 /// <remarks>
 /// Every question is asked on its turn (<see cref="TelemetryReadGate"/>), so a screen asking a dozen at
 /// once is answered a few at a time rather than refused by a store that ran out of room for them all.
+/// A question that counts a window's reports, or the visits that began in it, reads the website's
+/// settled days from the rows kept of them and works out only the rest (<see cref="KeptReports"/>).
 /// </remarks>
 /// <param name="client">Telemetry store client.</param>
 /// <param name="origin">When this installation began keeping months.</param>
 /// <param name="gate">The turns the dashboard's questions take at the store.</param>
+/// <param name="classification">
+/// How long a visitor may be quiet before a new visit begins, which the kept days were worked out with.
+/// </param>
+/// <param name="keeping">Whether the engine keeps days at all.</param>
 internal sealed class ClickHouseTelemetryQueries(
     IClickHouseClient client,
     KeepingOrigin origin,
-    TelemetryReadGate gate) : ITelemetryQueries
+    TelemetryReadGate gate,
+    IOptions<ClassificationOptions> classification,
+    IOptions<ActivityKeepingOptions> keeping) : ITelemetryQueries
 {
     /// <inheritdoc />
     public Task<OverviewResult> GetOverviewAsync(
         TenantScope scope,
         OverviewQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadOverviewAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadOverviewAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="OverviewQuery"/>.</summary>
     private static async Task<OverviewResult> ReadOverviewAsync(
@@ -53,14 +64,14 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         TimeSeriesQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadPointsAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadPointsAsync, cancellationToken);
 
     /// <inheritdoc />
     public Task<SitePages> GetSitePagesAsync(
         TenantScope scope,
         SitePagesQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSitePagesAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSitePagesAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SitePagesQuery"/>.</summary>
     private static async Task<SitePages> ReadSitePagesAsync(
@@ -132,7 +143,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteLocationsQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteLocationsAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteLocationsAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteLocationsQuery"/>.</summary>
     private static async Task<SiteLocations> ReadSiteLocationsAsync(
@@ -167,7 +178,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteSourcesQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteSourcesAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteSourcesAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteSourcesQuery"/>.</summary>
     private static async Task<SiteSources> ReadSiteSourcesAsync(
@@ -205,7 +216,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteSourceCrawlersQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteSourceCrawlersAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteSourceCrawlersAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteSourceCrawlersQuery"/>.</summary>
     private static async Task<IReadOnlyList<SiteSourceCrawlerRow>> ReadSiteSourceCrawlersAsync(
@@ -232,7 +243,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteDeviceKindsQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteDeviceKindsAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteDeviceKindsAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteDeviceKindsQuery"/>.</summary>
     private static async Task<IReadOnlyList<SiteDeviceKindRow>> ReadSiteDeviceKindsAsync(
@@ -261,7 +272,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteSoftwareQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteSoftwareAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteSoftwareAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteSoftwareQuery"/>.</summary>
     private static async Task<SiteSoftware> ReadSiteSoftwareAsync(
@@ -292,7 +303,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteEngagementQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteEngagementAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteEngagementAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteEngagementQuery"/>.</summary>
     private static async Task<SiteEngagement> ReadSiteEngagementAsync(
@@ -320,7 +331,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SitePageEngagementQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSitePageEngagementAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSitePageEngagementAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SitePageEngagementQuery"/>.</summary>
     private static async Task<SitePageEngagement> ReadSitePageEngagementAsync(
@@ -354,7 +365,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteVisitShapeQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteVisitShapeAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteVisitShapeAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteVisitShapeQuery"/>.</summary>
     private static async Task<SiteVisitShape> ReadSiteVisitShapeAsync(
@@ -373,7 +384,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteVisitFlowQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteVisitFlowAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteVisitFlowAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteVisitFlowQuery"/>.</summary>
     private static async Task<SiteVisitFlow> ReadSiteVisitFlowAsync(
@@ -868,7 +879,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         SiteCampaignsQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadSiteCampaignsAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadSiteCampaignsAsync, cancellationToken);
 
     /// <summary>Reads the answer to <see cref="SiteCampaignsQuery"/>.</summary>
     private static async Task<SiteCampaigns> ReadSiteCampaignsAsync(
@@ -1262,9 +1273,10 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         PostViewsQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(
+        ReadKeptAsync(
             scope,
-            AnalyticsSqlCompiler.Compile(scope, query),
+            query,
+            query.Range,
             (reader, token) => PostViewsStatement.ReadAsync(reader, query.Paths, token),
             cancellationToken);
 
@@ -1317,7 +1329,7 @@ internal sealed class ClickHouseTelemetryQueries(
         TenantScope scope,
         PostSeriesQuery query,
         CancellationToken cancellationToken) =>
-        ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadPointsAsync, cancellationToken);
+        ReadKeptAsync(scope, query, query.Range, ReadPointsAsync, cancellationToken);
 
     /// <inheritdoc />
     public Task<ImmutableArray<KeptMonthOfPost>> GetKeptMonthsOfPostAsync(
@@ -1384,7 +1396,12 @@ internal sealed class ClickHouseTelemetryQueries(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        return ReadAsync(scope, AnalyticsSqlCompiler.Compile(scope, query), ReadAllPagesAsync, cancellationToken);
+        return ReadKeptAsync(
+            scope,
+            query,
+            new TimeRange(query.LiveFrom, query.Range.To),
+            ReadAllPagesAsync,
+            cancellationToken);
     }
 
     /// <summary>Reads the answer to <see cref="AllPagesQuery"/>.</summary>
@@ -1463,6 +1480,84 @@ internal sealed class ClickHouseTelemetryQueries(
                 return await read(reader, token).ConfigureAwait(false);
             },
             cancellationToken);
+
+    /// <summary>
+    /// Runs a question that counts a window's reports, or the visits that began in it, on one turn at
+    /// the store: first which of the window's days may be read from kept rows, then the question,
+    /// compiled to read them.
+    /// </summary>
+    /// <remarks>
+    /// Both on one turn, so the question reads the generations it was told to read while they are
+    /// certain to be there: a generation replaced by a day worked out again is cleared only once every
+    /// question that could have been told of it has long finished. A turn the store refuses and the gate
+    /// asks again for reads the coverage again too.
+    /// </remarks>
+    /// <typeparam name="T">The answer.</typeparam>
+    /// <param name="scope">The authorisation decision the question is bound to.</param>
+    /// <param name="query">The question.</param>
+    /// <param name="range">The window it counts.</param>
+    /// <param name="read">Reads the answer from the question's rows.</param>
+    /// <param name="cancellationToken">Ends the wait or the reading.</param>
+    /// <param name="question">The screen's question, named for the gate's records.</param>
+    /// <returns>The answer.</returns>
+    private Task<T> ReadKeptAsync<T>(
+        TenantScope scope,
+        AnalyticsQuery query,
+        TimeRange range,
+        Func<ClickHouseDataReader, CancellationToken, Task<T>> read,
+        CancellationToken cancellationToken,
+        [CallerMemberName] string question = "") =>
+        gate.ReadAsync(
+            scope.OrganizationId,
+            question,
+            async token =>
+            {
+                var coverage = await CoverageAsync(scope.SiteId, range, token).ConfigureAwait(false);
+
+                await using var reader = await ExecuteAsync(AnalyticsSqlCompiler.Compile(scope, query, coverage), token)
+                    .ConfigureAwait(false);
+
+                return await read(reader, token).ConfigureAwait(false);
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Reads which of a window's days may be counted from kept rows.
+    /// </summary>
+    /// <remarks>
+    /// Nothing is read from kept rows while keeping is switched off: nothing then keeps the kept days in
+    /// step with the reports beneath them, so a report deleted since its day was kept would go on being
+    /// counted.
+    /// </remarks>
+    /// <param name="siteId">The website.</param>
+    /// <param name="range">The window.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
+    /// <returns>The coverage.</returns>
+    private async Task<KeptCoverage> CoverageAsync(Guid siteId, TimeRange range, CancellationToken cancellationToken)
+    {
+        if (!keeping.Value.Enabled)
+        {
+            return KeptCoverage.Nothing;
+        }
+
+        var statement = KeepingSqlCompiler.CompileCoverage(
+            siteId,
+            range,
+            KeepingSqlCompiler.Fingerprint(classification.Value.IdleTimeout));
+
+        await using var reader = await ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
+
+        var generations = new Dictionary<DateOnly, Guid>();
+        DateOnly? firstReportDay = null;
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            generations[KeptRows.Day(reader, 0)] = reader.GetGuid(1);
+            firstReportDay = KeptRows.DayOrNothing(reader, 2);
+        }
+
+        return new KeptCoverage(generations, firstReportDay);
+    }
 
     private async Task<ClickHouseDataReader> ExecuteAsync(
         CompiledStatement statement,

@@ -2,11 +2,22 @@
 WITH
     windowed AS
     (
-        SELECT kind, surface, path, visitor_key, correlation_id, country_code, city, network_owner, autonomous_system, server_ts
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            country_code,
+            city,
+            network_owner,
+            autonomous_system,
+            server_ts,
+            correlation_id
         FROM events
         WHERE site_id = {site_id:UUID}
-          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
-          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+          AND {kept_before_ms:Int64} < {to_ms:Int64}
+          AND server_ts >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}) - 1800 * 1000, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64} + 1800 * 1000, 'UTC')
     ),
     stamped AS
     (
@@ -130,6 +141,38 @@ WITH
         ASOF LEFT JOIN linked ON windowed.visitor_key = linked.reported_key
             AND toUnixTimestamp64Milli(windowed.server_ts) >= linked.changed_ms
     ),
+    received AS
+    (
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            country_code,
+            city,
+            network_owner,
+            autonomous_system,
+            server_ts
+        FROM reconciled_events
+        WHERE site_id = {site_id:UUID}
+          AND server_ts >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli(least({to_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND (owned_day, generation) IN (SELECT toDate(kept.1), toUUID(kept.2) FROM (SELECT arrayJoin(arrayZip({kept_days:Array(String)}, {kept_generations:Array(String)})) AS kept))
+        UNION ALL
+        SELECT
+            kind,
+            surface,
+            path,
+            visitor_key,
+            country_code,
+            city,
+            network_owner,
+            autonomous_system,
+            server_ts
+        FROM identified
+        WHERE server_ts >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}), 'UTC')
+          AND server_ts < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')
+    ),
     located AS
     (
         SELECT
@@ -152,7 +195,7 @@ WITH
                     countIf(kind = 'PageView' AND surface IN ('BrowserTracker', 'NoScriptPixel')),
                     countIf(kind = 'PageView' AND surface NOT IN ('BrowserTracker', 'NoScriptPixel'))) AS delivered,
                 if(visitor_key = '', countIf(kind = 'PageView'), delivered) AS page_views
-            FROM identified
+            FROM received
             WHERE visitor_key != ''
             GROUP BY visitor_key, path
         )
@@ -195,3 +238,6 @@ hosting_numbers = [16509, 14618, 15169, 19527, 396982, 8075, 45102, 37963, 13496
 hosting_names = ['Amazon Web Services', 'Amazon Web Services', 'Google', 'Google', 'Google Cloud', 'Microsoft', 'Alibaba Cloud', 'Alibaba Cloud', 'Alibaba Cloud', 'Alibaba Cloud', 'Tencent Cloud', 'Tencent Cloud', 'Tencent Cloud', 'Tencent Cloud', 'Huawei Cloud', 'Huawei Cloud', 'Huawei Cloud', 'Huawei Cloud', 'Huawei Cloud', 'Volcano Engine', 'Sinnet', 'China Telecom', 'China Telecom', 'China Unicom', 'DigitalOcean', 'Linode', 'Vultr', 'HostRoyale', 'Hetzner', 'Hetzner', 'Hetzner', 'Hetzner', 'OVHcloud', 'Contabo', 'Contabo', 'Contabo', 'Scaleway', 'Oracle Cloud', 'IBM Cloud', 'UpCloud', 'UpCloud', 'Limestone Networks', 'Leaseweb', 'Leaseweb', 'Leaseweb', 'Leaseweb', 'Leaseweb', 'Leaseweb', 'IONOS', 'netcup', 'Selectel', 'Clouvider', 'GleSYS', 'Latitude.sh', 'SingleHop', 'iomart', 'GoDaddy', 'GoDaddy', 'Rackspace', 'Rackspace', 'Rackspace']
 limit = 10
 offset = 0
+kept_before_ms = 1777593600000
+kept_days = []
+kept_generations = []

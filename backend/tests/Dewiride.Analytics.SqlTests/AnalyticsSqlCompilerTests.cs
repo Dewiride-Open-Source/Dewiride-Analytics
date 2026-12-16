@@ -430,13 +430,27 @@ public sealed partial class AnalyticsSqlCompilerTests
     /// of a statement and not as a value bound to one. What is bound is the website, the window or the
     /// month, the zone and, about people, how far back their verdicts are read, none of them a path. The
     /// two questions about one post, <see cref="PostSeriesQuery"/> and <see cref="KeptMonthsOfPostQuery"/>,
-    /// are the exceptions: each binds that post's paths as values.
+    /// are the exceptions: each binds that post's paths as values. Where the window stops being read from
+    /// kept rows, and the days and generations read before that, are the engine's own record, bound as
+    /// text written from a day and an identifier.
     /// </summary>
     [Fact]
     public void No_Posts_Path_Enters_A_Statement_Or_Its_Bound_Values()
     {
         string[] hostile = ["/posts/it's-here/') OR 1=1 --", "/{paths:Array(String)}/", "/posts/x/\nSELECT 1"];
-        string[] pathless = ["site_id", "from_ms", "to_ms", "time_zone", "before", "longest_visit_seconds"];
+        string[] pathless =
+        [
+            "site_id",
+            "from_ms",
+            "to_ms",
+            "time_zone",
+            "before",
+            "longest_visit_seconds",
+            "kept_before_ms",
+            "kept_days",
+            "kept_generations",
+        ];
+        string[] engineWritten = ["time_zone", "kept_days", "kept_generations"];
         var month = new MonthToCount(SiteId, "Europe/London", new DateOnly(2026, 5, 1), Window());
 
         CompiledStatement[] statements =
@@ -460,7 +474,7 @@ public sealed partial class AnalyticsSqlCompilerTests
             statement.Sql.Should().NotContain("{paths:");
             statement.Sql.Should().NotContain("post_paths");
             statement.Parameters.Should().OnlyContain(parameter => pathless.Contains(parameter.Name));
-            statement.Parameters.Where(parameter => parameter.Name != "time_zone")
+            statement.Parameters.Where(parameter => !engineWritten.Contains(parameter.Name))
                 .Should().NotContain(parameter => parameter.Value is string || parameter.Value is IEnumerable<string>);
         }
     }
@@ -493,9 +507,9 @@ public sealed partial class AnalyticsSqlCompilerTests
 
     /// <summary>
     /// A post's paths are kept to only once both halves of the measurement have been reconciled across the
-    /// whole window — and, about people, once the verdicts have been applied — so a server's report of the
-    /// post is still told whose it was by the browser that echoed another page of the same visit. Nothing
-    /// the reconciliation reads names them.
+    /// whole window and the kept rows put beside the reports settled in the statement — and, about people,
+    /// once the verdicts have been applied — so a server's report of the post is still told whose it was by
+    /// the browser that echoed another page of the same visit. Nothing the reconciliation reads names them.
     /// </summary>
     [Fact]
     public void One_Posts_Paths_Are_Kept_To_Only_Once_Both_Halves_Are_Reconciled()
@@ -504,7 +518,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         {
             var sql = AnalyticsSqlCompiler.Compile(Scope(), PostSeries(TimeGranularity.Day, population)).Sql;
             var kept = sql.IndexOf(KeptToThePostsPaths, StringComparison.Ordinal);
-            var source = population == Population.People ? "attributed" : "identified";
+            var source = population == Population.People ? "attributed" : "received";
 
             Regex.Count(sql, "post_paths").Should().Be(1);
             sql[sql.LastIndexOf("FROM ", kept, StringComparison.Ordinal)..kept].Trim().Should().Be($"FROM {source}");
@@ -1304,7 +1318,8 @@ public sealed partial class AnalyticsSqlCompilerTests
     /// covered would quietly leave out every visit nothing had judged yet, and everybody is counted
     /// as it arrives. The list of sources is the one that reads verdicts at all, and only to say
     /// which of its visitors were crawlers — a row a visitor is counted on, never a reason to leave
-    /// one out.
+    /// one out. A question that counts whole visits binds how long a visit can last, to find each
+    /// visit's reports, and still reads no verdict.
     /// </summary>
     [Fact]
     public void A_Question_About_Everybody_Counts_Every_Visit_Judged_Or_Not()
@@ -1323,7 +1338,8 @@ public sealed partial class AnalyticsSqlCompilerTests
             else
             {
                 statement.Sql.Should().NotContain("session_classifications");
-                statement.Parameters.Should().NotContain(parameter => parameter.Name == "longest_visit_seconds");
+                statement.Parameters.Any(parameter => parameter.Name == "longest_visit_seconds")
+                    .Should().Be(statement.Sql.Contains("visited AS", StringComparison.Ordinal));
             }
         }
     }
@@ -1448,28 +1464,38 @@ public sealed partial class AnalyticsSqlCompilerTests
 
     /// <summary>
     /// A report is a person's report exactly when it falls inside a visit judged to be a person:
-    /// between the first and last instants the verdict was reached from, and no further.
+    /// between the first and last instants the verdict was reached from, and no further. A question
+    /// that counts whole visits keeps the visit the verdict names — the one that began when it says —
+    /// with the reports it had made by the verdict's last instant.
     /// </summary>
     [Fact]
     public void Every_Question_Of_People_Keeps_A_Report_Only_Inside_Its_Verdict()
     {
         foreach (var statement in EveryStatementAbout(Population.People))
         {
-            statement.Sql.Should().Contain("server_ts >= people.began");
+            statement.Sql.Should().Contain(
+                statement.Sql.Contains("visited AS", StringComparison.Ordinal)
+                    ? "AND visited.visit_started_at = people.began"
+                    : "server_ts >= people.began");
             statement.Sql.Should().Contain("server_ts <= people.ended");
         }
     }
 
     /// <summary>
     /// A visit that began the evening before and ran into the window keeps the reports it made
-    /// inside it, so the verdicts are read from as long before the window as a visit can be.
+    /// inside it, so the verdicts are read from as long before the window as a visit can be. A
+    /// question that counts whole visits counts each in the window it began in, and reads the verdicts
+    /// on those visits alone.
     /// </summary>
     [Fact]
-    public void Every_Question_Of_People_Reads_A_Day_Of_Verdicts_Before_The_Window()
+    public void Every_Question_Of_People_Reads_The_Verdicts_Its_Reports_Can_Fall_Under()
     {
         foreach (var statement in EveryStatementAbout(Population.People))
         {
-            statement.Sql.Should().Contain("{from_ms:Int64} - {longest_visit_seconds:Int64} * 1000");
+            statement.Sql.Should().Contain(
+                statement.Sql.Contains("visited AS", StringComparison.Ordinal)
+                    ? "AND started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')"
+                    : "{from_ms:Int64} - {longest_visit_seconds:Int64} * 1000");
             statement.Parameters.Should().Contain(parameter =>
                 parameter.Name == "longest_visit_seconds" && Equals(parameter.Value, 86400L));
         }
@@ -1477,8 +1503,10 @@ public sealed partial class AnalyticsSqlCompilerTests
 
     /// <summary>
     /// A verdict names a visit by the key the engine derived once both halves of the measurement
-    /// were folded together, so the people are kept after identity is settled and never before —
-    /// except for presses, which only a browser can report and which carry the browser's key.
+    /// were folded together, so the people are kept after identity is settled and never before — from
+    /// the reports received or the visits begun, which put kept rows, settled when they were kept,
+    /// beside the reports settled in the statement — except for presses, which only a browser can
+    /// report and which carry the browser's key.
     /// </summary>
     [Fact]
     public void Every_Question_Of_People_Narrows_After_Identity_Is_Settled()
@@ -1494,7 +1522,11 @@ public sealed partial class AnalyticsSqlCompilerTests
 
             statement.Sql.IndexOf("attributed AS", StringComparison.Ordinal)
                 .Should().BeGreaterThan(statement.Sql.IndexOf("identified AS", StringComparison.Ordinal));
-            statement.Sql.Should().Contain("INNER JOIN people ON identified.visitor_key = people.visitor_key");
+            statement.Sql.Should().ContainAny(
+                "ON received.visitor_key = people.visitor_key",
+                "ON referred.visitor_key = people.visitor_key",
+                "ON visited.visitor_key = people.visitor_key");
+            statement.Sql.Should().Contain("FROM reconciled_events");
         }
     }
 
@@ -1512,20 +1544,24 @@ public sealed partial class AnalyticsSqlCompilerTests
     }
 
     /// <summary>
-    /// The rebuilt visits of people are the visits the engine judged: the activity is narrowed to
-    /// the people before it is grouped, so nothing that was dropped can merge two visits that were
-    /// judged apart.
+    /// The visits of people are the visits the engine judged: every visit is grouped from everybody's
+    /// reports, exactly as the engine grouped it, and only then kept by the identity its verdict names,
+    /// so nothing left out can merge two visits that were judged apart or split one that was judged
+    /// whole.
     /// </summary>
     [Fact]
-    public void The_Rebuilt_Visits_Of_People_Are_Grouped_From_Their_Reports_Alone()
+    public void The_Visits_Of_People_Are_The_Visits_Their_Verdicts_Name()
     {
-        var statement = AnalyticsSqlCompiler.Compile(
+        var people = AnalyticsSqlCompiler.Compile(
             Scope(),
-            new SiteVisitShapeQuery(Window(), Visits()) { Population = Population.People });
+            new SiteVisitShapeQuery(Window(), Visits()) { Population = Population.People }).Sql;
+        var everybody = AnalyticsSqlCompiler.Compile(Scope(), new SiteVisitShapeQuery(Window(), Visits())).Sql;
+        var grouped = everybody[..everybody.IndexOf("    reconstructed AS", StringComparison.Ordinal)];
 
-        statement.Sql.Should().Contain("FROM attributed\n        WHERE visitor_key != ''");
-        statement.Sql.IndexOf("HAVING started_at >=", StringComparison.Ordinal)
-            .Should().BeGreaterThan(statement.Sql.IndexOf("FROM attributed", StringComparison.Ordinal));
+        people.Should().StartWith(grouped.TrimEnd().TrimEnd(','));
+        people.IndexOf("attributed AS", StringComparison.Ordinal)
+            .Should().BeGreaterThan(people.IndexOf("visited AS", StringComparison.Ordinal));
+        people.Should().Contain("FROM attributed\n        GROUP BY visitor_key, visit_started_at");
     }
 
     /// <summary>
@@ -2743,7 +2779,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         statement.Sql.Should().Contain("ORDER BY page_views DESC, path");
         statement.Sql.Should().Contain("LIMIT {limit:UInt32} OFFSET {offset:UInt32}");
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms", "limit", "offset");
+            .Should().Equal("site_id", "from_ms", "to_ms", "limit", "offset", "kept_before_ms", "kept_days", "kept_generations");
     }
 
     /// <summary>
@@ -2829,7 +2865,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         statement.Sql.Should().Contain("ORDER BY visitors DESC, place, country_code");
         statement.Sql.Should().Contain("LIMIT {limit:UInt32} OFFSET {offset:UInt32}");
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms", "limit", "offset");
+            .Should().Equal("site_id", "from_ms", "to_ms", "limit", "offset", "kept_before_ms", "kept_days", "kept_generations");
     }
 
     /// <summary>
@@ -2958,7 +2994,10 @@ public sealed partial class AnalyticsSqlCompilerTests
                 "limit",
                 "offset",
                 "longest_visit_seconds",
-                "crawler_categories");
+                "crawler_categories",
+                "kept_before_ms",
+                "kept_days",
+                "kept_generations");
     }
 
     /// <summary>
@@ -3285,7 +3324,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         statement.Sql.Should().Contain("ORDER BY visitors DESC, name");
         statement.Sql.Should().Contain("LIMIT {limit:UInt32} OFFSET {offset:UInt32}");
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms", "limit", "offset");
+            .Should().Equal("site_id", "from_ms", "to_ms", "limit", "offset", "kept_before_ms", "kept_days", "kept_generations");
     }
 
     /// <summary>
@@ -3356,7 +3395,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteDeviceKindsQuery(Window()));
 
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms");
+            .Should().Equal("site_id", "from_ms", "to_ms", "kept_before_ms", "kept_days", "kept_generations");
         statement.Sql.Should().NotContain("LIMIT");
     }
 
@@ -3463,13 +3502,18 @@ public sealed partial class AnalyticsSqlCompilerTests
         }
     }
 
+    /// <summary>
+    /// An overview binds the website, both ends of the window, and where the window stops being read
+    /// from kept rows with the days and generations read before that — the last three from the store's
+    /// own record of what was kept, never from anything a caller sent.
+    /// </summary>
     [Fact]
-    public void An_Overview_Binds_The_Site_And_Both_Ends_Of_The_Window()
+    public void An_Overview_Binds_The_Site_The_Window_And_Where_Kept_Days_End()
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new OverviewQuery(Window()));
 
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms");
+            .Should().Equal("site_id", "from_ms", "to_ms", "kept_before_ms", "kept_days", "kept_generations");
     }
 
     /// <summary>
@@ -3485,7 +3529,14 @@ public sealed partial class AnalyticsSqlCompilerTests
             new OverviewQuery(Window()) { Population = Population.People });
 
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms", "longest_visit_seconds");
+            .Should().Equal(
+                "site_id",
+                "from_ms",
+                "to_ms",
+                "longest_visit_seconds",
+                "kept_before_ms",
+                "kept_days",
+                "kept_generations");
     }
 
     /// <summary>
@@ -3580,7 +3631,7 @@ public sealed partial class AnalyticsSqlCompilerTests
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteEngagementQuery(Window()));
 
         statement.Parameters.Select(parameter => parameter.Name)
-            .Should().Equal("site_id", "from_ms", "to_ms");
+            .Should().Equal("site_id", "from_ms", "to_ms", "kept_before_ms", "kept_days", "kept_generations");
         statement.Sql.Should().NotContain("LIMIT");
     }
 
@@ -3655,28 +3706,34 @@ public sealed partial class AnalyticsSqlCompilerTests
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteVisitShapeQuery(Window(), Visits()));
 
-        statement.Sql.Should().Contain("AND ended_at < fromUnixTimestamp64Milli({settled_ms:Int64}, 'UTC')");
+        statement.Sql.Should().Contain("HAVING ended_at < fromUnixTimestamp64Milli({settled_ms:Int64}, 'UTC')");
     }
 
     /// <summary>
-    /// Activity is read a full idle timeout past the end of the window, so "this visit is over" is
-    /// an observation rather than an artefact of where the reading stopped.
+    /// Activity is read past the end of the window by as long as a visit can last, a full idle timeout
+    /// and the half hour whose a report was can wait on, so a visit that began inside the window is read
+    /// whole and "this visit is over" is an observation rather than an artefact of where the reading
+    /// stopped.
     /// </summary>
     [Fact]
     public void Activity_Is_Read_Past_The_Window_So_A_Visit_Is_Watched_Falling_Silent()
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteVisitShapeQuery(Window(), Visits()));
 
-        statement.Sql.Should().Contain("{to_ms:Int64} + {idle_seconds:Int64} * 1000");
+        statement.Sql.Should().Contain("{to_ms:Int64} + ({longest_visit_seconds:Int64} + {idle_seconds:Int64} + 1800) * 1000");
     }
 
     /// <summary>
     /// A visit is kept by when it began, so it belongs to exactly one window however long it ran
-    /// for and consecutive windows do not both claim it.
+    /// for and consecutive windows do not both claim it. Read from kept rows before the first day not
+    /// kept and worked out from its reports from there, the two parts meet at that instant, so neither
+    /// claims a visit the other does and no visit falls between them.
     /// </summary>
     [Theory]
-    [InlineData("HAVING started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')")]
-    [InlineData("AND started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')")]
+    [InlineData("AND visit_started_at >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')")]
+    [InlineData("AND visit_started_at < fromUnixTimestamp64Milli(least({to_ms:Int64}, {kept_before_ms:Int64}), 'UTC')")]
+    [InlineData("WHERE visit_started_at >= fromUnixTimestamp64Milli(greatest({from_ms:Int64}, {kept_before_ms:Int64}), 'UTC')")]
+    [InlineData("AND visit_started_at < fromUnixTimestamp64Milli({to_ms:Int64}, 'UTC')")]
     public void A_Visit_Belongs_To_The_Window_It_Began_In(string expected)
     {
         var statement = AnalyticsSqlCompiler.Compile(Scope(), new SiteVisitShapeQuery(Window(), Visits()));
@@ -3971,22 +4028,24 @@ public sealed partial class AnalyticsSqlCompilerTests
 
     /// <summary>
     /// A visit is joined to its verdict on the identity the engine derives, which is its visitor's
-    /// key and the instant its earliest report arrived. The campaigns are rebuilt into visits the way
-    /// the list of visits is, so the two name a visit identically; named any other way, nothing
-    /// would match and every campaign would come back empty.
+    /// key and the instant its earliest report arrived. The campaigns read each visit whole with when
+    /// it began — its earliest report, found by the grouping the list of visits uses — so the two name a
+    /// visit identically; named any other way, nothing would match and every campaign would come back
+    /// empty.
     /// </summary>
     [Fact]
     public void A_Campaign_Is_Joined_To_Its_Visits_On_The_Identity_The_Engine_Derives()
     {
         var campaigns = AnalyticsSqlCompiler.Compile(Scope(), Campaigns()).Sql;
         var described = AnalyticsSqlCompiler.Compile(Scope(), Facets()).Sql;
-        const string identity =
-            "concat(visitor_key, ':', toString(toUnixTimestamp64Milli(min(server_ts)))) AS session_key";
 
-        campaigns.Should().Contain(identity);
-        described.Should().Contain(identity);
+        campaigns.Should().Contain(
+            "concat(visitor_key, ':', toString(toUnixTimestamp64Milli(visit_started_at))) AS session_key");
+        campaigns.Should().Contain("min(server_ts) OVER (PARTITION BY visitor_key, visit_ordinal) AS visit_started_at");
+        described.Should().Contain(
+            "concat(visitor_key, ':', toString(toUnixTimestamp64Milli(min(server_ts)))) AS session_key");
         campaigns.Should().Contain("INNER JOIN campaigned USING (session_key)");
-        campaigns.Should().Contain("GROUP BY visitor_key, visit_ordinal");
+        campaigns.Should().Contain("GROUP BY visitor_key, visit_started_at");
     }
 
     /// <summary>

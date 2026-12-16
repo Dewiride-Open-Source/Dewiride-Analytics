@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Dewiride.Analytics.Application.Analytics;
 using Dewiride.Analytics.Application.Keeping;
 using Dewiride.Analytics.Infrastructure.ClickHouse.Analytics;
 using Dewiride.Analytics.Testing;
@@ -22,6 +23,9 @@ public sealed class KeepingSqlCompilerTests
     private static readonly Guid Generation = Guid.Parse("019b2a4e-2a00-7000-8000-00000000000a");
 
     private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(30);
+
+    /// <summary>A fingerprint, as the running build takes one.</summary>
+    private const string Fingerprint = "fingerprint-of-the-running-build";
 
     /// <summary>The first week of May 2026.</summary>
     private static readonly DayStretch FirstWeekOfMay = new(
@@ -58,6 +62,14 @@ public sealed class KeepingSqlCompilerTests
     }
 
     [Fact]
+    public void Kept_Coverage()
+    {
+        var firstWeek = new TimeRange(Midnight(FirstWeekOfMay.First), Midnight(FirstWeekOfMay.Last.AddDays(1)));
+
+        Snapshot.Matches(CompiledStatementReport.Render(KeepingSqlCompiler.CompileCoverage(SiteId, firstWeek, Fingerprint)));
+    }
+
+    [Fact]
     public void Kept_Generations()
     {
         Snapshot.Matches(CompiledStatementReport.Render(KeepingSqlCompiler.CompileGenerations(SiteId)));
@@ -77,6 +89,20 @@ public sealed class KeepingSqlCompilerTests
     }
 
     /// <summary>
+    /// A screen reads a kept day only where its record carries the running build's fingerprint, so one way
+    /// of working a day out has one fingerprint, and another way another.
+    /// </summary>
+    [Fact]
+    public void A_Fingerprint_Names_One_Way_Of_Working_A_Day_Out()
+    {
+        var fingerprint = KeepingSqlCompiler.Fingerprint(IdleTimeout);
+
+        fingerprint.Should().MatchRegex("^[0-9a-f]{64}$");
+        KeepingSqlCompiler.Fingerprint(TimeSpan.FromMinutes(30)).Should().Be(fingerprint);
+        KeepingSqlCompiler.Fingerprint(TimeSpan.FromMinutes(45)).Should().NotBe(fingerprint);
+    }
+
+    /// <summary>
     /// A day's tally hashes every column its working-out reads, so a correction to any of them is noticed,
     /// and its working-out keeps every one of them but the identifier identity is settled by.
     /// </summary>
@@ -90,4 +116,6 @@ public sealed class KeepingSqlCompilerTests
         KeepingSqlCompiler.Read.Except(kept).Should().Equal("correlation_id");
         kept.Should().NotContain("ip_address").And.NotContain("user_agent");
     }
+
+    private static DateTimeOffset Midnight(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 }

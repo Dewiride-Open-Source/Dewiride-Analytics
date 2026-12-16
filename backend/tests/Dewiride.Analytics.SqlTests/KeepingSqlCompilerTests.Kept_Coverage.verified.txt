@@ -1,0 +1,30 @@
+﻿--- statement ---
+SELECT
+    day,
+    newest.1 AS kept_generation,
+    (
+        SELECT toDate(server_ts)
+        FROM events
+        WHERE site_id = {site_id:UUID}
+        ORDER BY server_ts
+        LIMIT 1
+    ) AS first_report_day
+FROM
+(
+    SELECT
+        day,
+        argMax((generation, fingerprint), (kept_at, generation)) AS newest
+    FROM reconciled_days
+    WHERE site_id = {site_id:UUID}
+      AND day >= toDate(fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')) - 2
+      AND day <= toDate(fromUnixTimestamp64Milli({to_ms:Int64} - 1, 'UTC'))
+    GROUP BY day
+)
+WHERE newest.2 = {fingerprint:String}
+ORDER BY day
+
+--- bound values ---
+site_id = 0197c0de-0000-7000-8000-000000000001
+from_ms = 1777593600000
+to_ms = 1778198400000
+fingerprint = 'fingerprint-of-the-running-build'

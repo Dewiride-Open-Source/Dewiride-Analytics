@@ -87,7 +87,7 @@ internal static class CampaignEndpoints
                 range.From,
                 range.To,
                 [.. held.Campaigns.Select(Reported)],
-                Reported(held.Untagged)));
+                Reported(held.Unattributed)));
     }
 
     /// <summary>Reports one campaign as the wire spells it.</summary>

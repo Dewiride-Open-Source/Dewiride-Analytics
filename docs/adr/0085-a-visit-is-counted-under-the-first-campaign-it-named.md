@@ -11,6 +11,8 @@
   Nothing in `integrations/` or in the tracker changes — see "Where the tags come from".
 - **Follows**: [0084](0084-google-s-own-search-pages-are-google-search.md), whose rule that a visitor
   belongs to the first site that sent them is the one a campaign follows here.
+- **Revised by**: [0092](0092-a-campaign-is-an-advert-somebody-paid-for.md), which counts a page
+  view under a campaign only where it names an advert somebody paid for.
 
 ## Context
 

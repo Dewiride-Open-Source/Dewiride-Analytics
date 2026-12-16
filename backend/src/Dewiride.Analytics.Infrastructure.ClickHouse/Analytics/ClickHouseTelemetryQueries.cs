@@ -876,7 +876,7 @@ internal sealed class ClickHouseTelemetryQueries(
         CancellationToken cancellationToken)
     {
         var campaigns = ImmutableArray.CreateBuilder<CampaignVisits>();
-        var untagged = ImmutableArray.CreateBuilder<CategoryVisits>();
+        var unattributed = ImmutableArray.CreateBuilder<CategoryVisits>();
         var verdicts = ImmutableArray.CreateBuilder<CategoryVisits>();
         Campaign? current = null;
 
@@ -886,7 +886,7 @@ internal sealed class ClickHouseTelemetryQueries(
 
             if (reader.GetByte(6) == 1)
             {
-                untagged.Add(verdict);
+                unattributed.Add(verdict);
                 continue;
             }
 
@@ -906,7 +906,7 @@ internal sealed class ClickHouseTelemetryQueries(
             campaigns.Add(new CampaignVisits(current, verdicts.DrainToImmutable()));
         }
 
-        return new SiteCampaigns(campaigns.DrainToImmutable(), untagged.DrainToImmutable());
+        return new SiteCampaigns(campaigns.DrainToImmutable(), unattributed.DrainToImmutable());
     }
 
     /// <summary>

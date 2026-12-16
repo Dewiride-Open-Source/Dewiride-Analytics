@@ -708,14 +708,16 @@ public static class AnalyticsSqlCompiler
     /// campaign needs are read, so the rebuild costs what the grouping costs and no more.
     /// </para>
     /// <para>
-    /// A visit's campaign is the first report in it to name one, by when it was received and then by
-    /// its identifier, so two reports in one millisecond settle the same way every time. Only page
-    /// views carry a campaign, so the first report naming one is the first page view that did. A
-    /// visit naming none holds four empty names.
+    /// A visit's campaign is the first report in it to name an advert (<see cref="PaidAdvert"/>), by
+    /// when it was received and then by its identifier, so two reports in one millisecond settle the
+    /// same way every time. Only page views carry a campaign, so the first report naming one is the
+    /// first page view that did. A visit naming none holds four empty names, however many tags its
+    /// links carried: a newsletter or a shared post is somewhere a visitor came from, not something
+    /// paid for.
     /// </para>
     /// <para>
     /// Campaigns are placed by how many visits each brought and then by their names, and only the
-    /// busiest are kept. The visits that named none are kept whatever their number, because they
+    /// busiest are kept. The visits no advert brought are kept whatever their number, because they
     /// are not one of the campaigns being placed.
     /// </para>
     /// </remarks>
@@ -748,10 +750,7 @@ public static class AnalyticsSqlCompiler
                     argMinIf(
                         (campaign_source, campaign_medium, campaign_name, ad_network),
                         (server_ts, event_id),
-                        campaign_source != ''
-                            OR campaign_medium != ''
-                            OR campaign_name != ''
-                            OR ad_network != '') AS campaign
+                        {{PaidAdvert}}) AS campaign
                 FROM opened
                 GROUP BY visitor_key, visit_ordinal
                 HAVING min(server_ts) >= fromUnixTimestamp64Milli({from_ms:Int64}, 'UTC')
@@ -774,7 +773,7 @@ public static class AnalyticsSqlCompiler
                     campaign,
                     category,
                     visits,
-                    toUInt8(campaign = ('', '', '', '')) AS untagged,
+                    toUInt8(campaign = ('', '', '', '')) AS unattributed,
                     sum(visits) OVER (PARTITION BY campaign) AS campaign_visits
                 FROM verdicts_by_campaign
             ),
@@ -782,7 +781,7 @@ public static class AnalyticsSqlCompiler
             (
                 SELECT
                     *,
-                    dense_rank() OVER (PARTITION BY untagged ORDER BY campaign_visits DESC, campaign) AS place
+                    dense_rank() OVER (PARTITION BY unattributed ORDER BY campaign_visits DESC, campaign) AS place
                 FROM totalled
             )
         SELECT
@@ -792,10 +791,40 @@ public static class AnalyticsSqlCompiler
             campaign.4 AS network,
             category,
             visits,
-            untagged
+            unattributed
         FROM placed
-        WHERE untagged OR place <= {limit:UInt32}
-        ORDER BY untagged, place, visits DESC, category
+        WHERE unattributed OR place <= {limit:UInt32}
+        ORDER BY unattributed, place, visits DESC, category
+        """;
+
+    /// <summary>
+    /// Whether a page view names an advert somebody paid for, by the rule the most widely used
+    /// analytics tool sorts its paid channels with.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An advertising network's click identifier marks a paid click on its own, so a page view
+    /// carrying one names an advert whatever its tags say. Otherwise it is the medium that says so:
+    /// anything containing <c>cp</c> (<c>cpc</c>, <c>cpm</c>, <c>cpv</c>), <c>ppc</c>,
+    /// <c>retargeting</c>, anything beginning <c>paid</c> (<c>paid_social</c>, <c>paid-search</c>),
+    /// and the placements of a display advert — Google Analytics' paid search, social, shopping,
+    /// video, other and display channels taken together. A campaign named <c>cross-network</c> is
+    /// that tool's channel for Google's campaigns that run across every placement at once, and is
+    /// paid too. Every comparison ignores case, as that tool's does.
+    /// </para>
+    /// <para>
+    /// A medium of <c>email</c>, <c>social</c> or <c>referral</c>, a source alone such as the
+    /// <c>utm_source=chatgpt.com</c> an assistant appends to the links it gives, and a test link
+    /// name no advert, so the visits they bring are counted with everything else the window held.
+    /// </para>
+    /// <para>
+    /// Static text: the pattern is a constant of this compiler, never a value from a request.
+    /// </para>
+    /// </remarks>
+    private const string PaidAdvert = """
+        ad_network != ''
+                            OR match(campaign_medium, '(?i)^(.*cp.*|ppc|retargeting|paid.*|display|banner|expandable|interstitial)$')
+                            OR positionCaseInsensitive(campaign_name, 'cross-network') > 0
         """;
 
     /// <summary>

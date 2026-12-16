@@ -8,8 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Dewiride.Analytics.Integration.Tests.Telemetry;
 
 /// <summary>
-/// Proves that the campaign a page view was stored with is counted under the visit it began, as
-/// what that visit was concluded to be.
+/// Proves that the advert a page view was stored with is counted under the visit it began, as what
+/// that visit was concluded to be, and that a link nobody paid for is no campaign however it was
+/// tagged.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,6 +40,13 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
         Network = AdNetwork.Google,
     };
 
+    private static readonly Campaign Retargeting = new()
+    {
+        Source = "facebook",
+        Medium = "paid_social",
+        Name = "winter-retargeting",
+    };
+
     private static readonly Campaign Newsletter = new()
     {
         Source = "newsletter",
@@ -65,11 +73,11 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
 
         counted.Campaign.Should().Be(Spring);
         counted.Verdicts.Sum(verdict => verdict.Visits).Should().Be(1);
-        campaigns.Untagged.Should().BeEmpty();
+        campaigns.Unattributed.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task A_Visit_That_Named_No_Campaign_Is_Counted_Beside_The_List()
+    public async Task A_Visit_No_Advert_Brought_Is_Counted_Beside_The_List()
     {
         var site = await SiteAsync();
 
@@ -78,7 +86,79 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
         var campaigns = await CampaignsOfJudgedAsync(site);
 
         campaigns.Campaigns.Should().BeEmpty();
-        campaigns.Untagged.Sum(verdict => verdict.Visits).Should().Be(1);
+        campaigns.Unattributed.Sum(verdict => verdict.Visits).Should().Be(1);
+    }
+
+    /// <summary>
+    /// A newsletter, a shared post, a partner's link, the source an assistant appends to the links it
+    /// gives, and a test link name a campaign in the words an advert uses, and nobody paid for any of
+    /// them: their visits are counted beside the list with everything else.
+    /// </summary>
+    /// <param name="source">The link's source.</param>
+    /// <param name="medium">The link's medium.</param>
+    /// <param name="name">The link's campaign.</param>
+    [Theory]
+    [InlineData("chatgpt.com", null, null)]
+    [InlineData("newsletter", "email", "december")]
+    [InlineData("bluesky", "social", "field-kit-launch")]
+    [InlineData("partner.example", "referral", null)]
+    [InlineData(null, "test", "release-check")]
+    public async Task A_Link_Nobody_Paid_For_Names_No_Campaign(string? source, string? medium, string? name)
+    {
+        var site = await SiteAsync();
+        var tagged = new Campaign { Source = source, Medium = medium, Name = name };
+
+        await DescribedTraffic.WriteAsync(stack, Visited(site, Yesterday, Reader, "/pricing", tagged));
+
+        var campaigns = await CampaignsOfJudgedAsync(site);
+
+        campaigns.Campaigns.Should().BeEmpty();
+        campaigns.Unattributed.Sum(verdict => verdict.Visits).Should().Be(1);
+    }
+
+    /// <summary>
+    /// A medium the paid channels of the most widely used analytics tool accept names an advert, in
+    /// any case, and is listed under the names the link gave it.
+    /// </summary>
+    /// <param name="medium">The link's medium.</param>
+    [Theory]
+    [InlineData("cpc")]
+    [InlineData("CPC")]
+    [InlineData("ppc")]
+    [InlineData("cpm")]
+    [InlineData("Paid_Social")]
+    [InlineData("paid-search")]
+    [InlineData("retargeting")]
+    [InlineData("display")]
+    [InlineData("banner")]
+    public async Task A_Medium_That_Marks_A_Paid_Advert_Names_A_Campaign(string medium)
+    {
+        var site = await SiteAsync();
+        var advert = new Campaign { Source = "facebook", Medium = medium, Name = "winter" };
+
+        await DescribedTraffic.WriteAsync(stack, Visited(site, Yesterday, Reader, "/pricing", advert));
+
+        var campaigns = await CampaignsOfJudgedAsync(site);
+
+        campaigns.Campaigns.Should().ContainSingle().Which.Campaign.Should().Be(advert);
+        campaigns.Unattributed.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A campaign that names itself as running across every placement is an advert whatever its
+    /// medium, as it is in the tool whose channels the rule follows.
+    /// </summary>
+    [Fact]
+    public async Task A_Campaign_Running_Across_Every_Placement_Is_An_Advert()
+    {
+        var site = await SiteAsync();
+        var advert = new Campaign { Source = "google", Medium = "pmax", Name = "Winter Cross-Network" };
+
+        await DescribedTraffic.WriteAsync(stack, Visited(site, Yesterday, Reader, "/pricing", advert));
+
+        var campaigns = await CampaignsOfJudgedAsync(site);
+
+        campaigns.Campaigns.Should().ContainSingle().Which.Campaign.Should().Be(advert);
     }
 
     /// <summary>
@@ -95,15 +175,36 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
         await DescribedTraffic.WriteAsync(
             stack,
             Visited(site, began, Reader, "/pricing", Spring),
-            Visited(site, began.AddMinutes(1), Reader, "/docs", Newsletter),
+            Visited(site, began.AddMinutes(1), Reader, "/docs", Retargeting),
             Visited(site, began.AddHours(2), Another, "/"),
-            Visited(site, began.AddHours(2).AddMinutes(1), Another, "/blog", Newsletter));
+            Visited(site, began.AddHours(2).AddMinutes(1), Another, "/blog", Retargeting));
 
         var campaigns = await CampaignsOfJudgedAsync(site);
 
-        campaigns.Campaigns.Select(counted => counted.Campaign).Should().BeEquivalentTo([Spring, Newsletter]);
+        campaigns.Campaigns.Select(counted => counted.Campaign).Should().BeEquivalentTo([Spring, Retargeting]);
         campaigns.Campaigns.Should().AllSatisfy(counted => counted.Verdicts.Sum(verdict => verdict.Visits).Should().Be(1));
-        campaigns.Untagged.Should().BeEmpty();
+        campaigns.Unattributed.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A visit is counted under the first advert it named rather than the first tag: a newsletter's
+    /// link opened before an advert's in the same visit does not stand in for the advert.
+    /// </summary>
+    [Fact]
+    public async Task A_Visit_Is_Counted_Under_The_First_Advert_It_Named_Not_Its_First_Tag()
+    {
+        var site = await SiteAsync();
+        var began = Yesterday;
+
+        await DescribedTraffic.WriteAsync(
+            stack,
+            Visited(site, began, Reader, "/blog", Newsletter),
+            Visited(site, began.AddMinutes(1), Reader, "/pricing", Spring));
+
+        var campaigns = await CampaignsOfJudgedAsync(site);
+
+        campaigns.Campaigns.Should().ContainSingle().Which.Campaign.Should().Be(Spring);
+        campaigns.Unattributed.Should().BeEmpty();
     }
 
     /// <summary>
@@ -125,7 +226,7 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
         var campaigns = await CampaignsOfJudgedAsync(site);
 
         campaigns.Campaigns.Should().ContainSingle().Which.Campaign.Should().Be(Spring);
-        campaigns.Untagged.Should().BeEmpty();
+        campaigns.Unattributed.Should().BeEmpty();
     }
 
     /// <summary>
@@ -154,18 +255,18 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
         await DescribedTraffic.WriteAsync(
             stack,
             Visited(site, began, Reader, "/pricing", Spring),
-            Visited(site, began.AddHours(1), Another, "/", Newsletter),
-            Visited(site, began.AddHours(2), "0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b", "/blog", Newsletter));
+            Visited(site, began.AddHours(1), Another, "/", Retargeting),
+            Visited(site, began.AddHours(2), "0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b", "/blog", Retargeting));
 
         var campaigns = await CampaignsOfJudgedAsync(site);
 
-        campaigns.Campaigns.Select(counted => counted.Campaign).Should().Equal(Newsletter, Spring);
+        campaigns.Campaigns.Select(counted => counted.Campaign).Should().Equal(Retargeting, Spring);
         campaigns.Campaigns.Select(counted => counted.Verdicts.Sum(verdict => verdict.Visits)).Should().Equal(2, 1);
     }
 
     /// <summary>
     /// Only judged visits are counted, so a period nothing has been judged in holds no campaigns and
-    /// no untagged visits either.
+    /// no other visits either.
     /// </summary>
     [Fact]
     public async Task Visits_Nobody_Has_Judged_Are_Counted_Nowhere()
@@ -177,7 +278,7 @@ public sealed class CampaignTests(AnalyticsStackFixture stack)
         var campaigns = await CampaignsOfAsync(site);
 
         campaigns.Campaigns.Should().BeEmpty();
-        campaigns.Untagged.Should().BeEmpty();
+        campaigns.Unattributed.Should().BeEmpty();
     }
 
     private Task<Site> SiteAsync() =>

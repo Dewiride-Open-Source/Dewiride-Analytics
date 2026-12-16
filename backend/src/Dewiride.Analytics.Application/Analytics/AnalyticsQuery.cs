@@ -1086,12 +1086,19 @@ public sealed record SiteVisitFacetsQuery : AnalyticsQuery
 }
 
 /// <summary>
-/// The campaigns a window's judged visits arrived from, busiest first, each with what its visits
-/// were concluded to be.
+/// The advertising campaigns a window's judged visits arrived from, busiest first, each with what
+/// its visits were concluded to be.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A visit's campaign is the first one any page view in it named. Somebody who arrived from an
+/// A campaign is an advert somebody paid for: a click carrying an advertising network's own
+/// identifier, or a link whose medium marks it as paid, by the rule the most widely used analytics
+/// tool sorts its paid channels with. A newsletter, a shared post or a link an assistant tagged with
+/// where it came from names a campaign in the same words, and is still not one — those visits are
+/// somewhere a visitor came from, and the list of where visitors came from already counts them.
+/// </para>
+/// <para>
+/// A visit's campaign is the first advert any page view in it named. Somebody who arrived from an
 /// advert and then followed a tagged link on the site itself arrived from the advert, and a visit
 /// is counted under one campaign however many its pages named. It is the first page view naming
 /// one rather than the page the visit opened at, because where both the site's server and the
@@ -1106,9 +1113,9 @@ public sealed record SiteVisitFacetsQuery : AnalyticsQuery
 /// verdicts does.
 /// </para>
 /// <para>
-/// The visits that named no campaign are counted too, as one answer beside the list rather than
-/// as a row on it, so a reader can see what share of a window campaigns brought at all. An edition
-/// that reads no campaigns stores none, and every visit it holds is among those.
+/// The visits no advert brought are counted too, as one answer beside the list rather than as a row
+/// on it, so a reader can see what share of a window advertising brought at all. An edition that
+/// reads no campaigns stores none, and every visit it holds is among those.
 /// </para>
 /// <para>
 /// A campaign's names were written by whoever made the link, sometimes anybody at all, so the list

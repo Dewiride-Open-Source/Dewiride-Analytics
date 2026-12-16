@@ -120,7 +120,7 @@ public sealed class TrafficReadTests(AnalyticsStackFixture stack)
 
             campaign.Should().BeEquivalentTo(new { Source = "google", Medium = "cpc", Name = "spring-sale", Network = "google", Visits = 1L });
             campaign.Verdicts.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
-            campaigns.Untagged.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
+            campaigns.Unattributed.Should().ContainSingle().Which.Should().Be(new CampaignVerdict("security-scanner", 1));
         }
     }
 

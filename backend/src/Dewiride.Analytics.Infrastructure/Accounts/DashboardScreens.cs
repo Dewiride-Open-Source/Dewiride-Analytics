@@ -51,6 +51,17 @@ public static class DashboardScreens
     public const string Plan = "app/settings/plan";
 
     /// <summary>
+    /// Where somebody changes what belongs to them alone: their name, their password, and which
+    /// messages they are sent.
+    /// </summary>
+    public const string SettingsYou = "app/settings/you";
+
+    /// <summary>
+    /// Where a link for stopping a scheduled message lands, signed in or not.
+    /// </summary>
+    public const string EmailStop = "app/emails/stop";
+
+    /// <summary>
     /// Every screen named here.
     /// </summary>
     /// <remarks>
@@ -58,5 +69,5 @@ public static class DashboardScreens
     /// of this is a screen the test cannot check, which is the failure it exists to prevent.
     /// </remarks>
     public static readonly IReadOnlyList<string> All =
-        [Overview, SignIn, SignUp, ForgotPassword, ResetPassword, Join, Plan];
+        [Overview, SignIn, SignUp, ForgotPassword, ResetPassword, Join, Plan, SettingsYou, EmailStop];
 }

@@ -40,6 +40,12 @@ describe('the compiled edition', () => {
     expect(edition.closure).toBeNull();
   });
 
+  /** Nothing is sent on a schedule here, so there is no choice to make about it and nothing to stop. */
+  it('sends nobody anything on a schedule', () => {
+    expect(edition.personalCards).toEqual([]);
+    expect(edition.emailStop).toBeNull();
+  });
+
   /**
    * A section pointing at an address the product does not answer would be a link to a redirect.
    * Every screen exists in both editions; which of them has anything to put on one does not.

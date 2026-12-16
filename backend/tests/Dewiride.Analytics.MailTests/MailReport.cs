@@ -28,6 +28,21 @@ internal static class MailReport
         Section(report, "Greeted as", message.ToName ?? "(nothing)");
         Section(report, "Subject", message.Subject);
         Section(report, "Idempotency key", message.IdempotencyKey);
+
+        // Only where there are any, so that the reports of every message that carries none read
+        // exactly as they always have.
+        if (message.Headers.Count > 0)
+        {
+            Section(
+                report,
+                "Headers",
+                string.Join(
+                    Environment.NewLine,
+                    message.Headers
+                        .OrderBy(header => header.Key, StringComparer.Ordinal)
+                        .Select(header => $"{header.Key}: {header.Value}")));
+        }
+
         Section(report, "Plain text", message.PlainText);
         Section(report, "HTML", message.Html);
 

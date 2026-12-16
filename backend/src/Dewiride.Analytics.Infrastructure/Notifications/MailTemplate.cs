@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Net;
 using Dewiride.Analytics.Application.Notifications;
@@ -40,6 +41,9 @@ public static class MailTemplate
 
     private const string FigureFont = "SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace";
 
+    /// <summary>How tall the busiest bar is drawn, in pixels.</summary>
+    private const int TallestBar = 72;
+
     /// <summary>
     /// Writes one message in both forms.
     /// </summary>
@@ -64,7 +68,36 @@ public static class MailTemplate
             content.Subject,
             PlainText(to, content),
             Page(to, content),
-            MailKeys.ForRecipient(idempotencyKey, to.Address));
+            MailKeys.ForRecipient(idempotencyKey, to.Address))
+        {
+            Headers = StopHeaders(content.Stop),
+        };
+    }
+
+    /// <summary>
+    /// The two headers that let a mail client offer its own button for stopping a scheduled message.
+    /// </summary>
+    /// <remarks>
+    /// As RFC 8058 describes them: one https address, and the line saying that a single post to it
+    /// is all stopping takes. Left off where the address is not https — an installation with no
+    /// published address writes its links relative to wherever it is opened — because a client
+    /// given anything else either ignores the pair or shows a button that cannot work; the link in
+    /// the message itself still works either way.
+    /// </remarks>
+    private static ReadOnlyDictionary<string, string> StopHeaders(MailStop? stop)
+    {
+        if (stop is null
+            || !Uri.TryCreate(stop.OneClick, UriKind.Absolute, out var address)
+            || address.Scheme != Uri.UriSchemeHttps)
+        {
+            return ReadOnlyDictionary<string, string>.Empty;
+        }
+
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["List-Unsubscribe"] = $"<{address.AbsoluteUri}>",
+            ["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click",
+        }.AsReadOnly();
     }
 
     /// <summary>
@@ -127,6 +160,7 @@ public static class MailTemplate
 
         AppendCode(lines, content.Code);
         AppendFacts(lines, content.Facts);
+        AppendSections(lines, content.Sections);
 
         lines.Add(string.Empty);
         lines.Add($"{content.Action}:");
@@ -142,6 +176,12 @@ public static class MailTemplate
         lines.Add("--");
         lines.Add($"{ProductName} · {Host(content.Link)}");
         lines.Add($"Sent to {to.Address} about the account it is used for.");
+
+        if (content.Stop is { } stop)
+        {
+            lines.Add(stop.Reason);
+            lines.Add($"{stop.Action}: {stop.Link}");
+        }
 
         return string.Join(Environment.NewLine, lines);
     }
@@ -173,10 +213,84 @@ public static class MailTemplate
         }
 
         lines.Add(string.Empty);
+        lines.AddRange(Aligned(facts));
+    }
 
-        var width = facts.Max(fact => fact.Label.Length);
+    /// <summary>
+    /// Each part of the message under its heading, underlined the way a plain-text message marks
+    /// one, with its figures, its bars written as figures, its lists and its notes.
+    /// </summary>
+    private static void AppendSections(List<string> lines, IReadOnlyList<MailSection> sections)
+    {
+        foreach (var section in sections)
+        {
+            lines.Add(string.Empty);
+            lines.Add(section.Heading);
+            lines.Add(new string('-', section.Heading.Length));
 
-        lines.AddRange(facts.Select(fact => $"  {fact.Label.PadRight(width)}   {fact.Value}"));
+            if (section.Caption is { } caption)
+            {
+                lines.Add(caption);
+            }
+
+            AppendFigures(lines, section.Figures);
+            AppendBars(lines, section.Bars);
+
+            foreach (var ranking in section.Rankings.Where(ranking => ranking.Rows.Count > 0))
+            {
+                lines.Add(string.Empty);
+                lines.Add(ranking.Title);
+                lines.AddRange(Aligned(ranking.Rows));
+            }
+
+            foreach (var note in section.Notes)
+            {
+                lines.Add(string.Empty);
+                lines.Add(note);
+            }
+        }
+    }
+
+    /// <summary>The headline figures, their values lined up on the right and the change after them.</summary>
+    private static void AppendFigures(List<string> lines, IReadOnlyList<MailFigure> figures)
+    {
+        if (figures.Count == 0)
+        {
+            return;
+        }
+
+        var labels = figures.Max(figure => figure.Label.Length);
+        var values = figures.Max(figure => figure.Value.Length);
+
+        lines.Add(string.Empty);
+        lines.AddRange(figures.Select(figure =>
+            $"  {figure.Label.PadRight(labels)}   {figure.Value.PadLeft(values)}{Suffix(figure.Change)}"));
+
+        static string Suffix(string? change) => change is null ? string.Empty : $"   {change}";
+    }
+
+    /// <summary>
+    /// The bars as what they are: a figure for each part of the stretch, under the caption saying
+    /// what is counted.
+    /// </summary>
+    private static void AppendBars(List<string> lines, MailBars? bars)
+    {
+        if (bars is null || bars.Bars.Count == 0)
+        {
+            return;
+        }
+
+        lines.Add(string.Empty);
+        lines.Add(bars.Caption);
+        lines.AddRange(Aligned([.. bars.Bars.Select(bar => new MailFact(bar.Label, Count(bar.Value)))]));
+    }
+
+    /// <summary>Rows of names and figures, the names padded so the figures line up.</summary>
+    private static IEnumerable<string> Aligned(IReadOnlyList<MailFact> rows)
+    {
+        var width = rows.Max(row => row.Label.Length);
+
+        return rows.Select(row => $"  {row.Label.PadRight(width)}   {row.Value}");
     }
 
     /// <summary>The same message for a mailbox that shows HTML.</summary>
@@ -213,7 +327,7 @@ public static class MailTemplate
                         <p class="dw-text" style="margin:0 0 18px;font-family:{BodyFont};font-size:16px;line-height:25px;color:{MailPalette.Text};">Hi {WebUtility.HtmlEncode(to.Greeting)},</p>
                         {Paragraphs(content.Paragraphs)}
                         {CodeBlock(content.Code)}
-                        {FactRows(content.Facts)}
+                        {FactRows(content.Facts)}{Sections(content.Sections)}
                         {Button(content.Action, link)}
                         <p class="dw-subtle" style="margin:0;font-family:{BodyFont};font-size:13px;line-height:21px;color:{MailPalette.Subtle};word-break:break-word;overflow-wrap:anywhere;">Or copy this into your browser:<br><a href="{link}" class="dw-link" style="color:{MailPalette.AccentText};text-decoration:underline;">{link}</a></p>
                         {Footnotes(content.Footnotes)}
@@ -222,7 +336,7 @@ public static class MailTemplate
                   </td></tr>
                   <tr><td style="padding:20px 8px 0;">
                     <p class="dw-subtle" style="margin:0 0 4px;font-family:{BodyFont};font-size:12px;line-height:19px;color:{MailPalette.Subtle};">{ProductName} · {WebUtility.HtmlEncode(Host(content.Link))}</p>
-                    <p class="dw-subtle" style="margin:0;font-family:{BodyFont};font-size:12px;line-height:19px;color:{MailPalette.Subtle};">Sent to {WebUtility.HtmlEncode(to.Address)} about the account it is used for.</p>
+                    <p class="dw-subtle" style="margin:0;font-family:{BodyFont};font-size:12px;line-height:19px;color:{MailPalette.Subtle};">Sent to {WebUtility.HtmlEncode(to.Address)} about the account it is used for.</p>{StopLine(content.Stop)}
                   </td></tr>
                 </table>
               </td></tr>
@@ -320,6 +434,176 @@ public static class MailTemplate
             </tr>
             """;
     }
+
+    /// <summary>The parts of the message that each report on one thing, one after another.</summary>
+    private static string Sections(IReadOnlyList<MailSection> sections) =>
+        string.Concat(sections.Select(Section));
+
+    /// <summary>
+    /// One part, below a hairline, under a heading of its own.
+    /// </summary>
+    /// <remarks>
+    /// The heading is the size of a line somebody scans for rather than of the message's own title,
+    /// so that the part a reader cares about is found by running an eye down the message — which is
+    /// how a message reporting on several websites is read.
+    /// </remarks>
+    private static string Section(MailSection section)
+    {
+        var caption = section.Caption is null
+            ? string.Empty
+            : $"""<p class="dw-muted" style="margin:0 0 16px;font-family:{BodyFont};font-size:14px;line-height:21px;color:{MailPalette.Muted};">{WebUtility.HtmlEncode(section.Caption)}</p>""";
+
+        var headingGap = section.Caption is null ? "16px" : "4px";
+
+        return $"""
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:6px 0 8px;">
+            <tr><td class="dw-rule" style="border-top:1px solid {MailPalette.Border};padding:26px 0 0;">
+            <h2 class="dw-subheading" style="margin:0 0 {headingGap};font-family:{BodyFont};font-size:19px;line-height:27px;font-weight:600;letter-spacing:-0.01em;color:{MailPalette.Text};word-break:break-word;overflow-wrap:anywhere;">{WebUtility.HtmlEncode(section.Heading)}</h2>
+            {caption}{Figures(section.Figures)}{BarRow(section.Bars)}{string.Concat(section.Rankings.Select(Ranking))}{Notes(section.Notes)}
+            </td></tr>
+            </table>
+            """;
+    }
+
+    /// <summary>
+    /// The headline figures side by side on one panel, each with how it moved beneath it.
+    /// </summary>
+    /// <remarks>
+    /// Side by side rather than in rows, because these are read together — three figures about one
+    /// week — and a row of them is taken in at a glance where a column has to be read down.
+    /// </remarks>
+    private static string Figures(IReadOnlyList<MailFigure> figures)
+    {
+        if (figures.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var width = 100 / figures.Count;
+        var cells = string.Concat(figures.Select((figure, index) => FigureCell(figure, index, width)));
+
+        return $"""
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dw-panel" style="margin:0 0 22px;background:{MailPalette.Panel};border:1px solid {MailPalette.Border};border-radius:12px;">
+            <tr>{cells}</tr>
+            </table>
+            """;
+    }
+
+    private static string FigureCell(MailFigure figure, int index, int width)
+    {
+        var rule = index == 0 ? string.Empty : $"border-left:1px solid {MailPalette.Border};";
+
+        var change = figure.Change is null
+            ? string.Empty
+            : $"""<div class="dw-muted" style="font-family:{BodyFont};font-size:13px;line-height:19px;color:{MailPalette.Muted};">{WebUtility.HtmlEncode(figure.Change)}</div>""";
+
+        return $"""
+            <td class="dw-figure-cell dw-rule" width="{width}%" valign="top" style="{rule}padding:14px 16px;">
+            <div class="dw-muted" style="font-family:{BodyFont};font-size:13px;line-height:19px;color:{MailPalette.Muted};">{WebUtility.HtmlEncode(figure.Label)}</div>
+            <div class="dw-figure-lead" style="font-family:{FigureFont};font-size:22px;line-height:30px;font-weight:600;color:{MailPalette.Text};white-space:nowrap;">{WebUtility.HtmlEncode(figure.Value)}</div>
+            {change}
+            </td>
+            """;
+    }
+
+    /// <summary>
+    /// The bars, each with its figure above it and its name below, standing on one line.
+    /// </summary>
+    /// <remarks>
+    /// Table cells with a height and a fill, because that is the one way of drawing a bar that every
+    /// mail client keeps — an image may be blocked, and a box drawn any other way is dropped by the
+    /// clients that lay a message out with Word. A part with nothing in it is a hairline rather than
+    /// no bar at all, so a quiet day reads as quiet rather than as missing.
+    /// </remarks>
+    private static string BarRow(MailBars? bars)
+    {
+        if (bars is null || bars.Bars.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var highest = bars.Bars.Max(bar => bar.Value);
+        var width = 100 / bars.Bars.Count;
+        var cells = string.Concat(bars.Bars.Select(bar => BarCell(bar, highest, width)));
+
+        return $"""
+            <p class="dw-muted" style="margin:0 0 10px;font-family:{BodyFont};font-size:13px;line-height:19px;font-weight:600;color:{MailPalette.Muted};">{WebUtility.HtmlEncode(bars.Caption)}</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;">
+            <tr>{cells}</tr>
+            </table>
+            """;
+    }
+
+    private static string BarCell(MailBar bar, long highest, int width)
+    {
+        var height = bar.Value <= 0 || highest <= 0
+            ? 0
+            : Math.Max(3, (int)Math.Round(TallestBar * (double)bar.Value / highest));
+
+        var fill = height == 0
+            ? $"""<td class="dw-rule-fill" height="2" style="height:2px;line-height:2px;font-size:0;background:{MailPalette.Border};">&nbsp;</td>"""
+            : $"""<td class="dw-bar" height="{height}" style="height:{height}px;line-height:{height}px;font-size:0;background:{MailPalette.Accent};border-radius:4px 4px 0 0;">&nbsp;</td>""";
+
+        return $"""
+            <td class="dw-bar-cell" width="{width}%" align="center" valign="bottom" style="padding:0 3px;">
+            <div class="dw-subtle" style="font-family:{FigureFont};font-size:11px;line-height:16px;color:{MailPalette.Subtle};white-space:nowrap;">{Count(bar.Value)}</div>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:4px;"><tr>{fill}</tr></table>
+            <div class="dw-muted" style="padding-top:6px;font-family:{BodyFont};font-size:12px;line-height:18px;color:{MailPalette.Muted};">{WebUtility.HtmlEncode(bar.Label)}</div>
+            </td>
+            """;
+    }
+
+    /// <summary>
+    /// A short list under its title, each name with its figure at the far end of the line.
+    /// </summary>
+    /// <remarks>
+    /// A name may be long and unbroken — the address of a page is — so it may break anywhere rather
+    /// than push its figure off the edge of a phone.
+    /// </remarks>
+    private static string Ranking(MailRanking ranking)
+    {
+        if (ranking.Rows.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var rows = string.Concat(ranking.Rows.Select(RankingRow));
+
+        return $"""
+            <p class="dw-muted" style="margin:0 0 4px;font-family:{BodyFont};font-size:13px;line-height:19px;font-weight:600;color:{MailPalette.Muted};">{WebUtility.HtmlEncode(ranking.Title)}</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 22px;">{rows}</table>
+            """;
+    }
+
+    private static string RankingRow(MailFact row, int index)
+    {
+        var rule = index == 0 ? string.Empty : $"border-top:1px solid {MailPalette.Border};";
+
+        return $"""
+            <tr>
+            <td class="dw-text dw-rule" style="{rule}padding:8px 14px 8px 0;font-family:{BodyFont};font-size:14px;line-height:21px;color:{MailPalette.Text};word-break:break-word;overflow-wrap:anywhere;">{WebUtility.HtmlEncode(row.Label)}</td>
+            <td class="dw-figure dw-rule" align="right" valign="top" style="{rule}padding:8px 0;font-family:{FigureFont};font-size:14px;line-height:21px;font-weight:600;color:{MailPalette.Text};white-space:nowrap;">{WebUtility.HtmlEncode(row.Value)}</td>
+            </tr>
+            """;
+    }
+
+    /// <summary>The sentences closing a part, in the paragraphs' own voice.</summary>
+    private static string Notes(IReadOnlyList<string> notes) =>
+        string.Concat(notes.Select(note =>
+            $"""<p class="dw-text" style="margin:0 0 16px;font-family:{BodyFont};font-size:15px;line-height:23px;color:{MailPalette.Text};">{WebUtility.HtmlEncode(note)}</p>"""));
+
+    /// <summary>
+    /// Why the reader is receiving a scheduled message and how to stop it, in the footer.
+    /// </summary>
+    /// <remarks>
+    /// In the footer, where every reader looks for it, and as a link of its own rather than hidden
+    /// in a sentence: a message that is hard to stop is reported as spam instead, and that costs the
+    /// delivery of every message the product sends, not only this one.
+    /// </remarks>
+    private static string StopLine(MailStop? stop) =>
+        stop is null
+            ? string.Empty
+            : $"""<p class="dw-subtle" style="margin:8px 0 0;font-family:{BodyFont};font-size:12px;line-height:19px;color:{MailPalette.Subtle};">{WebUtility.HtmlEncode(stop.Reason)} <a href="{WebUtility.HtmlEncode(stop.Link)}" class="dw-link" style="color:{MailPalette.AccentText};text-decoration:underline;">{WebUtility.HtmlEncode(stop.Action)}</a></p>""";
 
     /// <summary>
     /// The one thing to do.

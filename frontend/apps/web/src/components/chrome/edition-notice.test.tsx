@@ -19,6 +19,8 @@ vi.mock('@edition', () => ({
     closure: null,
     settingsSections: [],
     overviewPanels: [],
+    personalCards: [],
+    emailStop: null,
     messages: {},
   },
 }));

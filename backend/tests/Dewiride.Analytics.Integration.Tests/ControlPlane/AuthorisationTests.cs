@@ -2,6 +2,7 @@ using Dewiride.Analytics.Domain.Sites;
 using Dewiride.Analytics.Infrastructure.Persistence;
 using Dewiride.Analytics.Infrastructure.Tenancy;
 using Dewiride.Analytics.Integration.Tests.Fixtures;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dewiride.Analytics.Integration.Tests.ControlPlane;
@@ -159,6 +160,66 @@ public sealed class AuthorisationTests(AnalyticsStackFixture stack)
         scope.Should().BeNull();
     }
 
+    /// <summary>
+    /// Work the engine does for a person while they are not there — a summary written to them —
+    /// reads exactly what they could open themselves, and is refused exactly where they would be.
+    /// </summary>
+    [Fact]
+    public async Task Work_Done_For_A_Person_Is_Scoped_As_Their_Own_Request_Would_Be()
+    {
+        var theirs = await ControlPlaneSeed.AddSiteAsync(stack, domain: "for-person.example").ConfigureAwait(true);
+        var stranger = await ControlPlaneSeed.AddSiteAsync(stack, domain: "for-stranger.example").ConfigureAwait(true);
+        var (_, user) = await ControlPlaneSeed
+            .AddAccountAsync(stack, Address(), Passwords.Acceptable)
+            .ConfigureAwait(true);
+
+        await ControlPlaneSeed
+            .GrantInOrganizationAsync(stack, theirs.OrganizationId, user.Id, OrganizationRole.Member)
+            .ConfigureAwait(true);
+
+        foreach (var siteId in new[] { theirs.Id, stranger.Id, Guid.NewGuid() })
+        {
+            var asked = await ResolveAsync(siteId, user.Id).ConfigureAwait(true);
+            var onTheirBehalf = await ResolveForAsync(siteId, user.Id).ConfigureAwait(true);
+
+            onTheirBehalf.Should().Be(asked);
+        }
+
+        (await ResolveForAsync(theirs.Id, user.Id).ConfigureAwait(true)).Should().NotBeNull();
+    }
+
+    /// <summary>
+    /// A closed account's websites answer to nobody, in work done on somebody's behalf as on a
+    /// screen: a summary must never be written about an account its owners have closed.
+    /// </summary>
+    [Fact]
+    public async Task Work_Done_For_A_Person_Reaches_Nothing_In_A_Closed_Account()
+    {
+        var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: "for-closed.example").ConfigureAwait(true);
+        var (_, user) = await ControlPlaneSeed
+            .AddAccountAsync(stack, Address(), Passwords.Acceptable)
+            .ConfigureAwait(true);
+
+        await ControlPlaneSeed
+            .GrantInOrganizationAsync(stack, site.OrganizationId, user.Id, OrganizationRole.Owner)
+            .ConfigureAwait(true);
+
+        await using (var work = stack.Services.CreateAsyncScope())
+        {
+            var database = work.ServiceProvider.GetRequiredService<ControlPlaneDbContext>();
+            var organization = await database.Organizations
+                .SingleAsync(candidate => candidate.Id == site.OrganizationId, Cancellation.Token)
+                .ConfigureAwait(true);
+
+            organization.Close(user.Id, DateTimeOffset.UnixEpoch);
+            await database.SaveChangesAsync(Cancellation.Token).ConfigureAwait(true);
+        }
+
+        var scope = await ResolveForAsync(site.Id, user.Id).ConfigureAwait(true);
+
+        scope.Should().BeNull();
+    }
+
     private async Task<Application.Tenancy.TenantScope?> ResolveAsync(Guid siteId, Guid? userId)
     {
         await using var scope = stack.Services.CreateAsyncScope();
@@ -166,6 +227,16 @@ public sealed class AuthorisationTests(AnalyticsStackFixture stack)
         var provider = new MembershipTenantScopeProvider(database, new StubPrincipal(userId));
 
         return await provider.ResolveAsync(siteId, Cancellation.Token);
+    }
+
+    /// <summary>Asks on a person's behalf, with nobody signed in on the request.</summary>
+    private async Task<Application.Tenancy.TenantScope?> ResolveForAsync(Guid siteId, Guid userId)
+    {
+        await using var scope = stack.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<ControlPlaneDbContext>();
+        var provider = new MembershipTenantScopeProvider(database, new StubPrincipal(userId: null));
+
+        return await provider.ResolveForAsync(userId, siteId, Cancellation.Token);
     }
 
     private static string Address() => $"scope-{Guid.NewGuid():n}@example.com";

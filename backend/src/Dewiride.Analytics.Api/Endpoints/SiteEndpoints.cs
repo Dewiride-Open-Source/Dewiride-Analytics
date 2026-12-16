@@ -1374,41 +1374,29 @@ internal static class SiteEndpoints
     }
 
     /// <summary>
-    /// Gathers a window's AI crawler visits into the companies that confirmed them and the names
-    /// nothing did.
+    /// A window's AI crawler visits, as <see cref="AiCompanies"/> gathers them, in the answer's shape.
     /// </summary>
-    /// <remarks>
-    /// A company's place is its own total, the busiest first and the name breaking a tie, so the same
-    /// window always lists the companies in the same order. The crawlers under it, and the names
-    /// beneath, keep the order the statement gave them, which is already busiest first.
-    /// </remarks>
     /// <param name="range">The window counted over.</param>
     /// <param name="rows">The visits, one row per company, crawler name and purpose.</param>
     /// <returns>The answer.</returns>
     private static AiCrawlersResponse AiCrawlers(TimeRange range, IReadOnlyList<AiCrawlerVisitsRow> rows)
     {
-        var companies = rows
-            .Where(row => row.Confirmed)
-            .GroupBy(row => row.Operator, StringComparer.Ordinal)
-            .Select(company => new AiCompanyVisits(
-                company.Key,
-                company.Sum(row => row.Sessions),
-                company.Sum(row => row.PageViews),
-                [.. company.Select(Crawler)]))
-            .OrderByDescending(company => company.Visits)
-            .ThenBy(company => company.Name, StringComparer.Ordinal)
-            .ToList();
-
-        var claimed = rows.Where(row => !row.Confirmed).ToList();
+        var gathered = AiCompanies.Of(rows);
 
         return new AiCrawlersResponse(
             range.From,
             range.To,
-            companies,
+            [
+                .. gathered.Confirmed.Select(company => new AiCompanyVisits(
+                    company.Name,
+                    company.Visits,
+                    company.PageViews,
+                    [.. company.Crawlers.Select(Crawler)])),
+            ],
             new AiCrawlerClaims(
-                claimed.Sum(row => row.Sessions),
-                claimed.Sum(row => row.PageViews),
-                [.. claimed.Select(Crawler)]));
+                gathered.Unconfirmed.Visits,
+                gathered.Unconfirmed.PageViews,
+                [.. gathered.Unconfirmed.Names.Select(Crawler)]));
 
         static AiCrawlerVisits Crawler(AiCrawlerVisitsRow row) =>
             new(row.Crawler, row.Purpose, row.Sessions, row.PageViews);

@@ -28,9 +28,26 @@ public sealed partial class MailColourTests
             Preheader = "And here is the short version of it.",
             Paragraphs = ["A sentence about the thing that happened."],
             Facts = [new MailFact("Pages this month", MailTemplate.Count(417_000))],
+            Sections =
+            [
+                new MailSection
+                {
+                    Heading = "example.com",
+                    Caption = "Monday 7 to Sunday 13 December",
+                    Figures = [new MailFigure("Visitors", MailTemplate.Count(1_034), "Up 12%")],
+                    Bars = new MailBars("Visitors each day", [new MailBar("Mon", 160), new MailBar("Tue", 0)]),
+                    Rankings = [new MailRanking("Most viewed pages", [new MailFact("/", "640")])],
+                    Notes = ["A sentence about the website."],
+                },
+            ],
             Action = "Have a look",
             Link = "https://analytics.example.com/app",
             Footnotes = ["A sentence nobody has to read."],
+            Stop = new MailStop(
+                "You get this summary every Monday.",
+                "Stop these weekly emails",
+                "https://analytics.example.com/app/emails/stop?token=abc",
+                "https://analytics.example.com/api/email/weekly-summary/stop?token=abc"),
         }).Html;
 
     /// <summary>

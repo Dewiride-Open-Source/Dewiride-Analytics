@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace Dewiride.Analytics.Application.Notifications;
 
 /// <summary>
@@ -60,4 +62,16 @@ public sealed record EmailMessage(
     string Subject,
     string PlainText,
     string Html,
-    string IdempotencyKey);
+    string IdempotencyKey)
+{
+    /// <summary>
+    /// Headers the message carries beyond the ones every message has, by name.
+    /// </summary>
+    /// <remarks>
+    /// Empty for nearly every message. A message sent on a schedule carries the two that let a mail
+    /// client offer its own button for stopping it, and those have to reach the recipient's client
+    /// exactly as written, so every implementation hands them over unchanged.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string> Headers { get; init; } =
+        ReadOnlyDictionary<string, string>.Empty;
+}

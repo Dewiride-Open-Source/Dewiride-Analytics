@@ -15,16 +15,57 @@ export class ApiError extends Error {
   /** Whatever detail came back with the refusal, when it came back in a shape we understand. */
   readonly problem: ProblemDocument | null;
 
-  constructor(status: number, problem: ProblemDocument | null, message: string, cause?: unknown) {
+  /** How long the engine asked to be left before it is asked again, when it said. */
+  readonly retryAfterMs: number | null;
+
+  constructor(
+    status: number,
+    problem: ProblemDocument | null,
+    message: string,
+    cause?: unknown,
+    retryAfterMs: number | null = null,
+  ) {
     super(message, cause === undefined ? undefined : { cause });
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
+    this.retryAfterMs = retryAfterMs;
   }
 
   /** The engine never answered. Nothing can be said about whether the request took effect. */
   get unreachable(): boolean {
     return this.status === 0;
+  }
+
+  /**
+   * The engine had too much to answer at once and asked to be asked again shortly. Nothing was
+   * wrong with the question.
+   *
+   * A refusal that names its reason is that reason instead, whatever its status: a service the
+   * engine depends on being unavailable has a sentence of its own, and is not asked again unbidden.
+   */
+  get busy(): boolean {
+    return this.status === 503 && this.reasons.length === 0;
+  }
+
+  /**
+   * The answer was lost on its way back from the engine: it was starting up, or the connection to
+   * it dropped. The dashboard's own server says so with a gateway status, or with a bare failure
+   * that carries none of the engine's problem documents, which every refusal of the engine's own
+   * does.
+   */
+  get restarting(): boolean {
+    return (
+      this.status === 502 || this.status === 504 || (this.status === 500 && this.problem === null)
+    );
+  }
+
+  /**
+   * The same question asked again shortly could well be answered: the answer said "not now" rather
+   * than "no".
+   */
+  get transient(): boolean {
+    return this.unreachable || this.busy || this.restarting;
   }
 
   /** Nobody is signed in, or the details offered were not accepted. */

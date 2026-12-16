@@ -1268,6 +1268,8 @@
     "unreachableBody": "The connection didn't get through. Check that everything is running, then try again.",
     "unexpectedTitle": "Something went wrong",
     "unexpectedBody": "That didn't work. Try again in a moment.",
+    "busyTitle": "Taking longer than usual",
+    "busyBody": "We couldn't finish this just now. Give it a moment, then try again.",
     "tooManyTitle": "Too many attempts",
     "tooManyBody": "Wait a few minutes, then try again.",
     "retry": "Try again"

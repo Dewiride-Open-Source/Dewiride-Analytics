@@ -15,9 +15,19 @@ const PROOF_HEADER = 'X-Csrf-Token';
 
 const ACCEPTS_JSON = { accept: 'application/json' } as const;
 
-/** Reads something from the engine and checks the answer is the shape it is supposed to be. */
-export async function readResource<T>(path: string, shape: ZodType<T>): Promise<T> {
-  const response = await send(path, { method: 'GET', headers: ACCEPTS_JSON });
+/**
+ * Reads something from the engine and checks the answer is the shape it is supposed to be.
+ *
+ * The signal is the screen's: when nobody is waiting for the answer any more — the range changed,
+ * the reader moved on — the request is abandoned, and the engine stops working on it rather than
+ * keeping a turn somebody else is waiting for.
+ */
+export async function readResource<T>(
+  path: string,
+  shape: ZodType<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await send(path, { method: 'GET', headers: ACCEPTS_JSON, signal });
 
   return interpret(response, shape);
 }
@@ -75,13 +85,7 @@ export async function discardResource(
   });
 
   if (!response.ok) {
-    const problem = await readProblem(response);
-
-    throw new ApiError(
-      response.status,
-      problem,
-      problem?.title ?? `The engine answered with ${response.status}.`,
-    );
+    throw await refusal(response);
   }
 }
 
@@ -90,25 +94,25 @@ export async function discardResource(
  * one the engine refused.
  *
  * Without this, a stopped engine surfaces as a raw network error somewhere inside a component and
- * every screen has to know how to recognise one.
+ * every screen has to know how to recognise one. A request the screen abandoned is the exception:
+ * it is passed on as the abandonment it is, because nobody is waiting to be told the engine could
+ * not be reached.
  */
 async function send(path: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(path, { ...init, credentials: 'same-origin', cache: 'no-store' });
   } catch (cause) {
+    if (init.signal?.aborted) {
+      throw cause;
+    }
+
     throw new ApiError(0, null, `The engine could not be reached at ${path}.`, cause);
   }
 }
 
 async function interpret<T>(response: Response, shape: ZodType<T>): Promise<T> {
   if (!response.ok) {
-    const problem = await readProblem(response);
-
-    throw new ApiError(
-      response.status,
-      problem,
-      problem?.title ?? `The engine answered with ${response.status}.`,
-    );
+    throw await refusal(response);
   }
 
   const body: unknown = await response.json();
@@ -119,4 +123,37 @@ async function interpret<T>(response: Response, shape: ZodType<T>): Promise<T> {
   }
 
   return checked.data;
+}
+
+/** Reads a refusal: its status, its problem document, and how long it asked to be left. */
+async function refusal(response: Response): Promise<ApiError> {
+  const problem = await readProblem(response);
+
+  return new ApiError(
+    response.status,
+    problem,
+    problem?.title ?? `The engine answered with ${response.status}.`,
+    undefined,
+    retryAfterMs(response.headers.get('retry-after')),
+  );
+}
+
+/**
+ * Reads a Retry-After header, in either of the forms HTTP allows: a number of seconds, or the
+ * moment to ask again.
+ */
+export function retryAfterMs(header: string | null, now: number = Date.now()): number | null {
+  if (header === null || header.trim() === '') {
+    return null;
+  }
+
+  const seconds = Number(header);
+
+  if (Number.isFinite(seconds)) {
+    return seconds >= 0 ? seconds * 1000 : null;
+  }
+
+  const at = Date.parse(header);
+
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
 }

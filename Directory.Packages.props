@@ -146,6 +146,12 @@
     -->
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.1" />
+    <!--
+      The turns the dashboard's questions take at the telemetry store. The host has this library in
+      the ASP.NET Core shared framework; the class library that keeps the turns does not, and takes
+      the release line the host runs, not the next one.
+    -->
+    <PackageVersion Include="System.Threading.RateLimiting" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Settings kept in a vault">

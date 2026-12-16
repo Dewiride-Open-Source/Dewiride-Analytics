@@ -37,6 +37,14 @@
       -->
       <queue_max_wait_ms>5000</queue_max_wait_ms>
 
+      <!--
+        A question nobody is waiting for any more stops. The engine hangs up when the reader leaves,
+        switches to another range, or runs out of the time a statement is allowed; left at its default
+        the store answers the question to the end anyway, holding memory the questions still wanted
+        could have had. Only reads are stopped: a write the engine hangs up on is not undone.
+      -->
+      <cancel_http_readonly_queries_on_client_close>1</cancel_http_readonly_queries_on_client_close>
+
       <!-- Parallel parsing and formatting buy throughput with memory this machine has not got. -->
       <input_format_parallel_parsing>0</input_format_parallel_parsing>
       <output_format_parallel_formatting>0</output_format_parallel_formatting>

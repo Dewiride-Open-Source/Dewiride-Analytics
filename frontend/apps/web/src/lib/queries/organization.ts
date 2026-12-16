@@ -25,7 +25,7 @@ import { proofFrom } from './session';
 export function useOrganization(enabled = true) {
   return useQuery({
     queryKey: organizationKey,
-    queryFn: describeOrganization,
+    queryFn: ({ signal }) => describeOrganization(signal),
     enabled,
     staleTime: 60_000,
   });

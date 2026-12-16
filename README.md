@@ -812,6 +812,12 @@ Roughly 2.5 GB with all four services running, most of which is the telemetry st
 are sized against `CLICKHOUSE_MEMORY` in `.env`, so lowering that figure is how you fit the stack
 onto a smaller machine.
 
+A dashboard screen showing a long range — a year, or everything — asks the telemetry store a dozen
+or more questions at once, and the store answers `TELEMETRY_READS_AT_ONCE` of them together while
+the rest wait their turn; three is what the default `2g` holds. On a bigger machine, raise both:
+about one more question at once for every further `512m`, and no more than the machine's
+processor cores.
+
 ### Ports
 
 | Address                                 | What it is                         |

@@ -89,6 +89,12 @@ public static class ClickHouseRegistration
     /// </remarks>
     internal static readonly TimeSpan LongestConsolidationStatement = TimeSpan.FromMinutes(15);
 
+    /// <summary>The most turns the settings may give the dashboard's questions at once.</summary>
+    private const int MostTurns = 64;
+
+    /// <summary>The most questions the settings may let wait for a turn.</summary>
+    private const int MostWaitingAtAll = 10_000;
+
     /// <summary>
     /// Adds the telemetry store client, the migration runner, the event sink and the query reader.
     /// </summary>
@@ -133,6 +139,7 @@ public static class ClickHouseRegistration
             provider.GetRequiredService<ILogger<ClickHouseMigrationRunner>>()));
         builder.Services.AddSingleton<IEventSink, ClickHouseEventSink>();
         builder.Services.AddSingleton<KeepingOrigin>();
+        AddReadTurns(builder);
         builder.Services.AddSingleton<ITelemetryQueries, ClickHouseTelemetryQueries>();
         builder.Services.AddSingleton<ITelemetryPurge, ClickHouseTelemetryPurge>();
         builder.Services.AddSingleton<ISiteVolume, ClickHouseSiteVolume>();
@@ -155,6 +162,40 @@ public static class ClickHouseRegistration
                 tags: [HealthCheckTags.Readiness]);
 
         return builder;
+    }
+
+    /// <summary>
+    /// Adds the turns the dashboard's questions take at the store, and the settings saying how many
+    /// there are.
+    /// </summary>
+    /// <remarks>
+    /// Checked when the host starts, so a mistyped setting is a refusal to start with a sentence
+    /// explaining it rather than a dashboard whose every question waits behind a turn that never
+    /// comes.
+    /// </remarks>
+    /// <param name="builder">The host application builder.</param>
+    private static void AddReadTurns(IHostApplicationBuilder builder)
+    {
+        builder.Services.AddOptions<TelemetryReadOptions>()
+            .Bind(builder.Configuration.GetSection(TelemetryReadOptions.SectionName))
+            .Validate(
+                reads => reads.MostAtOnce is >= 1 and <= MostTurns,
+                $"{TelemetryReadOptions.SectionName}:MostAtOnce must be between 1 and {MostTurns}.")
+            .Validate(
+                reads => reads.MostAtOncePerAccount is null || (reads.MostAtOncePerAccount >= 1
+                    && reads.MostAtOncePerAccount <= reads.MostAtOnce),
+                $"{TelemetryReadOptions.SectionName}:MostAtOncePerAccount must be between 1 and MostAtOnce, "
+                + "or left unset to let one account have every turn.")
+            .Validate(
+                reads => reads.MostWaiting is >= 1 and <= MostWaitingAtAll,
+                $"{TelemetryReadOptions.SectionName}:MostWaiting must be between 1 and {MostWaitingAtAll}.")
+            .Validate(
+                reads => reads.MostWait >= TimeSpan.FromSeconds(1) && reads.MostWait <= TimeSpan.FromMinutes(1),
+                $"{TelemetryReadOptions.SectionName}:MostWait must be between one second and one minute, so a "
+                + "reader is told the store is busy well before the dashboard stops waiting for an answer.")
+            .ValidateOnStart();
+
+        builder.Services.AddSingleton<TelemetryReadGate>();
     }
 
     /// <summary>

@@ -127,6 +127,10 @@ services:
         Host=postgres;Port=5432;Database=${POSTGRES_DB:-dewiride_analytics};Username=${POSTGRES_USER:-dewiride};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       ConnectionStrings__Telemetry: >-
         Host=clickhouse;Port=8123;Protocol=http;Database=${CLICKHOUSE_DB:-dewiride_telemetry};Username=${CLICKHOUSE_USER:-dewiride};Password=${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+      # How many of the dashboard's questions the store answers at once; the rest wait their turn
+      # rather than all arriving together and leaving the store short of memory. Three suits the
+      # store's memory above at its default, and rises with it.
+      Dewiride__TelemetryReads__MostAtOnce: ${TELEMETRY_READS_AT_ONCE:-3}
       # Everything a browser sends arrives here through the web container, so the address the
       # connection comes from is that container's rather than the visitor's — and the visitor's
       # address is what decides who they are, where they are and whose network they are on. This

@@ -1041,7 +1041,8 @@ judges your traffic except the campaign report, and unlimited websites and traff
 every edition keeps twelve months of traffic and verdicts, and each website's monthly totals, its
 posts' monthly views and its busiest pages' monthly views until the website is removed.
 What the hosted service adds today is the running of it — an account anyone can create, plans and
-billing — and a report of the visits each advert brought, and how many of them were people.
+billing — a report of the visits each advert brought, and how many of them were people, and an
+email every Monday that sums up how each person's websites did the week before.
 Analysis that only exists because it sees many customers' traffic at once — which no single
 installation could produce for itself — is planned for that edition and not yet built. The
 commercial part lives in its own repository and is not required to build or run anything here.

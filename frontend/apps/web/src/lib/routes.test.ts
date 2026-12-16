@@ -10,6 +10,7 @@ import {
   currentSection,
   DASHBOARD,
   destinationFor,
+  EMAIL_STOP,
   FORGOT_PASSWORD,
   INSIGHTS,
   INSIGHTS_POST,
@@ -85,7 +86,7 @@ describe('where somebody belongs', () => {
     expect(destinationFor(session({ user: null }), SET_UP)).toBe(SIGN_IN);
   });
 
-  it.each([SIGN_IN, SIGN_UP, FORGOT_PASSWORD, RESET_PASSWORD])(
+  it.each([SIGN_IN, SIGN_UP, FORGOT_PASSWORD, RESET_PASSWORD, EMAIL_STOP])(
     'leaves a signed-out visitor on %s',
     (door) => {
       expect(destinationFor(session({ user: null }), door)).toBeNull();
@@ -105,6 +106,14 @@ describe('where somebody belongs', () => {
   it('lets a signed-in person finish choosing a new password', () => {
     expect(destinationFor(session({ user: somebody }), RESET_PASSWORD)).toBeNull();
     expect(destinationFor(session({ user: somebody }), FORGOT_PASSWORD)).toBeNull();
+  });
+
+  /**
+   * The link that stops a scheduled message is followed from a mailbox, by whoever is or is not
+   * signed in on the device it is opened on, and has to work either way.
+   */
+  it('lets a signed-in person stop a message from the link in it', () => {
+    expect(destinationFor(session({ user: somebody }), EMAIL_STOP)).toBeNull();
   });
 
   it('leaves a signed-in person wherever else they are', () => {
@@ -145,7 +154,7 @@ describe('where somebody belongs', () => {
    * invitation into an open account is the one way off the closed screen that is not bringing the
    * closed one back.
    */
-  it.each([RESET_PASSWORD, FORGOT_PASSWORD, JOIN])(
+  it.each([RESET_PASSWORD, FORGOT_PASSWORD, JOIN, EMAIL_STOP])(
     'lets somebody whose only account is closed use %s',
     (door) => {
       const walled = session({ user: somebody, closure: CLOSED_ACCOUNT });
@@ -192,6 +201,7 @@ describe('which addresses name a screen', () => {
     RESET_PASSWORD,
     PLAN,
     CLOSED,
+    EMAIL_STOP,
   ])('recognises %s', (screen) => {
     expect(isScreen(screen, routing.locales)).toBe(true);
   });

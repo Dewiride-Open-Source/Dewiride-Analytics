@@ -42,15 +42,14 @@ public sealed class MembershipTenantScopeProvider(
     ICurrentPrincipalAccessor principalAccessor) : ITenantScopeProvider
 {
     /// <inheritdoc />
-    public async Task<TenantScope?> ResolveAsync(Guid siteId, CancellationToken cancellationToken)
+    public Task<TenantScope?> ResolveAsync(Guid siteId, CancellationToken cancellationToken) =>
+        principalAccessor.GetUserId() is { } userId
+            ? ResolveForAsync(userId, siteId, cancellationToken)
+            : Task.FromResult<TenantScope?>(null);
+
+    /// <inheritdoc />
+    public async Task<TenantScope?> ResolveForAsync(Guid userId, Guid siteId, CancellationToken cancellationToken)
     {
-        var userId = principalAccessor.GetUserId();
-
-        if (userId is null)
-        {
-            return null;
-        }
-
         // One round trip rather than three. The two memberships are correlated sub-queries so that
         // a site with neither still produces a row, which is what lets the absent-role and
         // absent-site cases converge on the same answer below.
@@ -63,12 +62,12 @@ public sealed class MembershipTenantScopeProvider(
                 site.TimeZoneId,
                 site.CreatedAt,
                 Granted = database.SiteMemberships
-                    .Where(membership => membership.SiteId == site.Id && membership.UserId == userId.Value)
+                    .Where(membership => membership.SiteId == site.Id && membership.UserId == userId)
                     .Select(membership => (SiteRole?)membership.Role)
                     .FirstOrDefault(),
                 Standing = database.OrganizationMemberships
                     .Where(membership =>
-                        membership.OrganizationId == site.OrganizationId && membership.UserId == userId.Value)
+                        membership.OrganizationId == site.OrganizationId && membership.UserId == userId)
                     .Select(membership => (OrganizationRole?)membership.Role)
                     .FirstOrDefault(),
             })

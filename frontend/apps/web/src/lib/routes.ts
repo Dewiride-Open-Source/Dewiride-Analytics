@@ -24,6 +24,7 @@ export const SETTINGS = '/app/settings';
 export const SETTINGS_YOU = '/app/settings/you';
 export const PLAN = '/app/settings/plan';
 export const CLOSED = '/app/closed';
+export const EMAIL_STOP = '/app/emails/stop';
 
 /** The address the product is reached from, which names no screen of its own. */
 const ROOT = '/';
@@ -73,13 +74,16 @@ export const SCREENS: ReadonlySet<string> = new Set([
   SETTINGS_YOU,
   PLAN,
   CLOSED,
+  EMAIL_STOP,
 ]);
 
 /**
  * The screens somebody who is not signed in is allowed to be on.
  *
- * Five doors rather than one, because the ways into an account are not all the same act: signing
- * in, creating one, asking for a way back, taking it, and accepting an invitation somebody sent.
+ * Five doors into an account rather than one, because the ways in are not all the same act:
+ * signing in, creating one, asking for a way back, taking it, and accepting an invitation somebody
+ * sent. The sixth is no way in at all — stopping a message sent on a schedule — and is open
+ * because the link to it is followed from a mailbox, where nobody is signed in to anything.
  * Everything else waits behind them.
  */
 const DOORS: ReadonlySet<string> = new Set([
@@ -88,6 +92,7 @@ const DOORS: ReadonlySet<string> = new Set([
   FORGOT_PASSWORD,
   RESET_PASSWORD,
   JOIN,
+  EMAIL_STOP,
 ]);
 
 /**

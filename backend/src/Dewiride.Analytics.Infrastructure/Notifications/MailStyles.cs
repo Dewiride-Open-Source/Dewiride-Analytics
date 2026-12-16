@@ -71,8 +71,12 @@ internal static class MailStyles
             $"background:{MailPalette.DarkPanel} !important;" +
             $"border-color:{MailPalette.DarkBorder} !important;"),
         (".dw-heading", $"color:{MailPalette.DarkText} !important;"),
+        (".dw-subheading", $"color:{MailPalette.DarkText} !important;"),
         (".dw-text", $"color:{MailPalette.DarkText} !important;"),
         (".dw-figure", $"color:{MailPalette.DarkText} !important;"),
+        (".dw-figure-lead", $"color:{MailPalette.DarkText} !important;"),
+        (".dw-bar", $"background:{MailPalette.DarkAccent} !important;"),
+        (".dw-rule-fill", $"background:{MailPalette.DarkBorder} !important;"),
         (".dw-code", $"color:{MailPalette.DarkText} !important;"),
         (".dw-muted", $"color:{MailPalette.DarkMuted} !important;"),
         (".dw-subtle", $"color:{MailPalette.DarkSubtle} !important;"),
@@ -100,6 +104,9 @@ internal static class MailStyles
           .dw-pad { padding-left:24px !important; padding-right:24px !important; }
           .dw-panel-pad { padding-left:18px !important; padding-right:18px !important; }
           .dw-heading { font-size:22px !important; line-height:30px !important; }
+          .dw-figure-cell { padding-left:10px !important; padding-right:10px !important; }
+          .dw-figure-lead { font-size:18px !important; line-height:26px !important; }
+          .dw-bar-cell { padding-left:1px !important; padding-right:1px !important; }
         }
         """;
 

@@ -73,6 +73,24 @@ export interface EditionModule {
   readonly overviewPanels: readonly ComponentType<OverviewPanelProps>[];
 
   /**
+   * Cards this edition adds to the screen holding what belongs to the person signed in, under the
+   * product's own.
+   *
+   * For a choice that is one person's rather than the account's — which messages they are sent.
+   * None in the open-source edition, which sends nobody anything on a schedule.
+   */
+  readonly personalCards: readonly ComponentType[];
+
+  /**
+   * The screen a link for stopping a scheduled message lands on.
+   *
+   * Reached from a message, signed in or not, so it is handed nothing and reads what it needs from
+   * its own address. Nothing in the open-source edition, which sends nothing on a schedule: the
+   * address puts somebody on the sign-in screen instead.
+   */
+  readonly emailStop: ComponentType | null;
+
+  /**
    * Wording for this edition's own screens, by language.
    *
    * Kept apart from the product's catalogue rather than mixed into it, so that the open-source

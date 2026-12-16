@@ -257,4 +257,177 @@ public sealed class MailTemplateTests
         MailTemplate.Day(new DateTimeOffset(2026, 10, 19, 18, 58, 0, TimeSpan.Zero), timeZoneId)
             .Should()
             .Be(expected);
+
+    /// <summary>
+    /// A message reporting on several things, each in a part of its own, that is sent on a
+    /// schedule and says how to stop it — the shape a weekly summary takes.
+    /// </summary>
+    [Fact]
+    public void Message_with_sections_and_a_way_to_stop_it() =>
+        Snapshot.Matches(MailReport.Render(MailTemplate.Compose(Somebody, "example:8", Report())));
+
+    /// <summary>
+    /// A scheduled message carries the pair of headers that lets a mail client offer its own button
+    /// for stopping it, exactly as RFC 8058 spells them.
+    /// </summary>
+    [Fact]
+    public void A_scheduled_message_carries_what_a_mail_client_needs_to_stop_it()
+    {
+        var message = MailTemplate.Compose(Somebody, "example:9", Report());
+
+        message.Headers.Should().HaveCount(2);
+        message.Headers["List-Unsubscribe"]
+            .Should().Be("<https://analytics.example.com/api/email/weekly-summary/stop?token=abc>");
+        message.Headers["List-Unsubscribe-Post"].Should().Be("List-Unsubscribe=One-Click");
+    }
+
+    /// <summary>
+    /// The pair is left off where the address it would name is not https: a client given anything
+    /// else ignores it or shows a button that cannot work, while the link in the message still does.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/email/weekly-summary/stop?token=abc")]
+    [InlineData("http://analytics.example.com/api/email/weekly-summary/stop?token=abc")]
+    public void A_way_to_stop_that_is_not_https_adds_no_headers(string oneClick)
+    {
+        var content = Report() with
+        {
+            Stop = new MailStop("You get this every Monday.", "Stop these emails", "/app/emails/stop", oneClick),
+        };
+
+        MailTemplate.Compose(Somebody, "example:10", content).Headers.Should().BeEmpty();
+    }
+
+    /// <summary>A message answering something the reader did carries no headers of its own.</summary>
+    [Fact]
+    public void A_message_nobody_can_stop_carries_no_headers() =>
+        MailTemplate.Compose(
+                Somebody,
+                "example:11",
+                new MailContent
+                {
+                    Subject = "Anything",
+                    Preheader = "Anything.",
+                    Paragraphs = ["Anything."],
+                    Action = "Go",
+                    Link = "https://analytics.example.com/app",
+                })
+            .Headers.Should().BeEmpty();
+
+    /// <summary>
+    /// Everything inside a part is escaped too. The names in its lists are the addresses of pages and
+    /// of the websites visitors came from, which whoever sent the traffic wrote.
+    /// </summary>
+    [Fact]
+    public void Anything_inside_a_part_is_escaped()
+    {
+        var message = MailTemplate.Compose(
+            Somebody,
+            "example:12",
+            Report() with
+            {
+                Sections =
+                [
+                    new MailSection
+                    {
+                        Heading = "<h1>site</h1>",
+                        Caption = "<em>week</em>",
+                        Figures = [new MailFigure("<b>Visitors</b>", "<i>1</i>", "<u>Up</u>")],
+                        Bars = new MailBars("<s>caption</s>", [new MailBar("<q>Mon</q>", 1)]),
+                        Rankings = [new MailRanking("<dl>pages</dl>", [new MailFact("/<script>alert(1)</script>", "1")])],
+                        Notes = ["<marquee>note</marquee>"],
+                    },
+                ],
+            });
+
+        foreach (var tag in new[] { "<h1>", "<em>", "<b>", "<i>", "<u>", "<s>", "<q>", "<dl>", "<script>", "<marquee>" })
+        {
+            message.Html.Should().NotContain(tag);
+        }
+
+        message.Html.Should().Contain("/&lt;script&gt;alert(1)&lt;/script&gt;");
+    }
+
+    /// <summary>
+    /// A bar's figure is written whatever its height, and a part with nothing in it is a hairline
+    /// rather than no bar, so a quiet day reads as quiet rather than as missing.
+    /// </summary>
+    [Fact]
+    public void Every_bar_carries_its_figure_and_an_empty_one_is_still_drawn()
+    {
+        var message = MailTemplate.Compose(
+            Somebody,
+            "example:13",
+            Report() with
+            {
+                Sections =
+                [
+                    new MailSection
+                    {
+                        Heading = "example.com",
+                        Bars = new MailBars("Visitors each day", [new MailBar("Mon", 1_250), new MailBar("Tue", 0)]),
+                    },
+                ],
+            });
+
+        message.Html.Should().Contain(">1,250</div>");
+        message.Html.Should().Contain(">0</div>");
+        message.Html.Should().Contain("class=\"dw-rule-fill\"");
+        message.Html.Should().Contain("height=\"72\"");
+        message.PlainText.Should().Contain("  Mon   1,250");
+        message.PlainText.Should().Contain("  Tue   0");
+    }
+
+    /// <summary>A report on two websites, of the kind a weekly summary carries.</summary>
+    private static MailContent Report() =>
+        new()
+        {
+            Subject = "Your week: 1,234 visitors, up 12%",
+            Preheader = "7–13 December on example.com and docs.example.com.",
+            Paragraphs = ["Here is how your websites did last week, beside the week before."],
+            Sections =
+            [
+                new MailSection
+                {
+                    Heading = "example.com",
+                    Caption = "Monday 7 to Sunday 13 December",
+                    Figures =
+                    [
+                        new MailFigure("Visitors", MailTemplate.Count(1_034), "Up 12%"),
+                        new MailFigure("Visits", MailTemplate.Count(1_310), "Up 9%"),
+                        new MailFigure("Page views", MailTemplate.Count(2_655), "Down 4%"),
+                    ],
+                    Bars = new MailBars(
+                        "Visitors each day",
+                        [
+                            new MailBar("Mon", 160), new MailBar("Tue", 182), new MailBar("Wed", 171),
+                            new MailBar("Thu", 205), new MailBar("Fri", 148), new MailBar("Sat", 82),
+                            new MailBar("Sun", 86),
+                        ]),
+                    Rankings =
+                    [
+                        new MailRanking(
+                            "Most viewed pages",
+                            [new MailFact("/", "640"), new MailFact("/blog/measuring-what-matters", "412")]),
+                        new MailRanking(
+                            "Where visitors came from",
+                            [new MailFact("Google Search", "702"), new MailFact("Came straight here", "201")]),
+                    ],
+                },
+                new MailSection
+                {
+                    Heading = "docs.example.com",
+                    Caption = "Monday 7 to Sunday 13 December",
+                    Figures = [new MailFigure("Visitors", MailTemplate.Count(200), "Up from none")],
+                    Notes = ["Nothing reached docs.example.com the week before."],
+                },
+            ],
+            Action = "Open your dashboard",
+            Link = "https://analytics.example.com/app?period=2026-12-07..2026-12-13",
+            Stop = new MailStop(
+                "You get this summary every Monday.",
+                "Stop these weekly emails",
+                "https://analytics.example.com/app/emails/stop?token=abc",
+                "https://analytics.example.com/api/email/weekly-summary/stop?token=abc"),
+        };
 }

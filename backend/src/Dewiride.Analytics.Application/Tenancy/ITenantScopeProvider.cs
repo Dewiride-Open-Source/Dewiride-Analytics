@@ -23,4 +23,24 @@ public interface ITenantScopeProvider
     /// does not exist, so that the API cannot be used to test which site identifiers are real.
     /// </returns>
     Task<TenantScope?> ResolveAsync(Guid siteId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Resolves the scope a named person holds on a site, for work done on their behalf while they
+    /// are not making a request.
+    /// </summary>
+    /// <remarks>
+    /// The same question as <see cref="ResolveAsync"/>, asked about somebody the engine has chosen
+    /// rather than whoever is signed in: a summary written to a person reads only what that person
+    /// could open on a screen at the moment it is written, and the scope is the proof of it. The
+    /// person is never taken from a request; nothing a caller sends may decide whose access is
+    /// checked.
+    /// </remarks>
+    /// <param name="userId">The person the work is done for.</param>
+    /// <param name="siteId">The site being read.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>
+    /// The scope, or <see langword="null"/> when the site does not exist, belongs to a closed
+    /// account, or the person has no role on it — the same three answers, given identically.
+    /// </returns>
+    Task<TenantScope?> ResolveForAsync(Guid userId, Guid siteId, CancellationToken cancellationToken);
 }

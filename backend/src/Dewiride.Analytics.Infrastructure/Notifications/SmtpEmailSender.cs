@@ -61,12 +61,27 @@ public sealed class SmtpEmailSender(
         EmailLog.Sent(logger, message.Subject);
     }
 
-    private static MimeMessage Compose(EmailMessage message, EmailOptions settings)
+    /// <summary>
+    /// The message as the mail server is handed it.
+    /// </summary>
+    /// <remarks>
+    /// Its own headers travel exactly as written: a mail client offers its own button for stopping
+    /// a scheduled message only when the pair announcing it arrives unchanged.
+    /// </remarks>
+    /// <param name="message">The message.</param>
+    /// <param name="settings">Who it is sent from.</param>
+    /// <returns>The message, ready to submit.</returns>
+    internal static MimeMessage Compose(EmailMessage message, EmailOptions settings)
     {
         var composed = new MimeMessage();
         composed.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
         composed.To.Add(new MailboxAddress(message.ToName ?? message.ToAddress, message.ToAddress));
         composed.Subject = message.Subject;
+
+        foreach (var (name, value) in message.Headers)
+        {
+            composed.Headers.Add(name, value);
+        }
 
         // Both forms, in the order a reader's client is meant to consider them: the last part of
         // a multipart/alternative is the one it prefers, so the plain text goes first.

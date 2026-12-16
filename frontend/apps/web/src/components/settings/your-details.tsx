@@ -1,5 +1,6 @@
 'use client';
 
+import { edition } from '@edition';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,8 @@ import { useChangePassword, useRenameAccount } from '@/lib/queries/account';
 import { useSession } from '@/lib/queries/session';
 
 /**
- * The name somebody is shown under, and their password.
+ * The name somebody is shown under, their password, and whatever else the edition running lets
+ * them decide for themselves.
  *
  * The address they sign in with is shown and cannot be changed here. It is what every message this
  * product sends is addressed to, so moving it is a change of address to be confirmed rather than a
@@ -44,6 +46,10 @@ export function YourDetails() {
 
       <YourName current={user.displayName} />
       <YourPassword />
+      {edition.personalCards.map((PersonalCard, place) => (
+        // Fixed for the life of the bundle, so its place among them is a stable key.
+        <PersonalCard key={place} />
+      ))}
     </div>
   );
 }

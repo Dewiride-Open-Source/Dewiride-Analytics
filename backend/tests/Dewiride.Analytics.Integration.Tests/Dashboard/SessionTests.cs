@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using Dewiride.Analytics.Api.Contracts;
+using Dewiride.Analytics.Application.Accounts;
 using Dewiride.Analytics.Integration.Tests.Fixtures;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Dewiride.Analytics.Integration.Tests.Dashboard;
 
@@ -245,6 +248,47 @@ public sealed class SessionTests(AnalyticsStackFixture stack)
 
         spent.Should().AllBeEquivalentTo(HttpStatusCode.Unauthorized);
         refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    /// <summary>
+    /// The dashboard begins by asking who is signed in whenever it is opened, so that is where
+    /// somebody coming to use the product is noted — whoever it finds, and only them.
+    /// </summary>
+    [Fact]
+    public async Task Opening_The_Dashboard_Notes_Who_Opened_It()
+    {
+        var noted = new NotedActivity();
+        var address = Address();
+        var (_, account) = await ControlPlaneSeed.AddAccountAsync(stack, address, Password);
+
+        using var host = stack.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IAccountActivity>(noted)));
+        using var browser = await SignedIn.AsAccountAsync(host, address);
+
+        noted.Clear();
+
+        var session = await browser.DescribeAsync();
+
+        session.User.Should().NotBeNull();
+        noted.People.Should().Equal(account.Id);
+    }
+
+    /// <summary>Nobody signed in is nobody to note.</summary>
+    [Fact]
+    public async Task Opening_The_Dashboard_Signed_Out_Notes_Nobody()
+    {
+        var noted = new NotedActivity();
+
+        using var host = stack.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IAccountActivity>(noted)));
+        using var browser = await Browser.OpenAsync(host);
+
+        noted.Clear();
+
+        var session = await browser.DescribeAsync();
+
+        session.User.Should().BeNull();
+        noted.People.Should().BeEmpty();
     }
 
     private static string Address() => $"session-{Guid.NewGuid():n}@example.com";

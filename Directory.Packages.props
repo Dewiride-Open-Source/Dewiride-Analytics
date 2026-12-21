@@ -151,7 +151,7 @@
       the ASP.NET Core shared framework; the class library that keeps the turns does not, and takes
       the release line the host runs, not the next one.
     -->
-    <PackageVersion Include="System.Threading.RateLimiting" Version="10.0.16" />
+    <PackageVersion Include="System.Threading.RateLimiting" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Settings kept in a vault">

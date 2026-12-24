@@ -38,9 +38,7 @@ export const UNQUIETENED: Quiet = { cutAtStart: false, cutAtEnd: false, judging:
  * where it has no figure — which draws no column at all.
  */
 export type Quietened =
-  | number
-  | null
-  | { readonly value: number; readonly itemStyle: { readonly opacity: number } };
+  number | null | { readonly value: number; readonly itemStyle: { readonly opacity: number } };
 
 /** A stretch of a run between two buckets' points, each counted from the first bucket. */
 type Stretch = readonly [number, number];

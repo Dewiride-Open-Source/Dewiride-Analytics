@@ -50,10 +50,7 @@ const COLLECTOR = 'https://analytics.example.com/collect';
  * reply.
  */
 export type Answer =
-  | 'presses'
-  | 'nothing'
-  | 'unreachable'
-  | { readonly status: number; readonly body: string };
+  'presses' | 'nothing' | 'unreachable' | { readonly status: number; readonly body: string };
 
 /** The browser a page is opened in. */
 export interface Browser {

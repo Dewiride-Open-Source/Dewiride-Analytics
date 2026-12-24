@@ -143,14 +143,7 @@ export function pageFrom(written: string): number | null {
  * it was read and listed no posts.
  */
 export type PostsLook =
-  | 'listed'
-  | 'none'
-  | 'off'
-  | 'waiting'
-  | 'pages'
-  | 'failed'
-  | 'partly'
-  | 'empty';
+  'listed' | 'none' | 'off' | 'waiting' | 'pages' | 'failed' | 'partly' | 'empty';
 
 /**
  * Which of them a reading of the sitemap is.
@@ -183,14 +176,7 @@ export function postsLook({ state, posts, reading }: SitemapStatus): PostsLook {
 
 /** What the card counting a website's posts says under its number. */
 export type PostsNote =
-  | 'listed'
-  | 'none'
-  | 'off'
-  | 'waiting'
-  | 'pages'
-  | 'failed'
-  | 'partly'
-  | 'empty';
+  'listed' | 'none' | 'off' | 'waiting' | 'pages' | 'failed' | 'partly' | 'empty';
 
 /**
  * Which of them a reading of the sitemap calls for.

@@ -98,7 +98,7 @@ catalog:
   "@testing-library/react": 16.3.3
   "@testing-library/jest-dom": 8.0.0
   "@testing-library/user-event": 14.6.15
-  "@playwright/test": 1.66.0
+  "@playwright/test": 1.66.1
 
 # Newly published versions are held back by default, so a package compromised at the registry has
 # to survive a waiting period before it can be installed here. A version deliberately taken before

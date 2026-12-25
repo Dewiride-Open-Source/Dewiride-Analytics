@@ -27,6 +27,10 @@ export default defineConfig([
     '**/coverage/**',
     // Compiled output, served as it is. Linting it reports on the compiler's choices.
     'frontend/apps/web/public/**',
+    // What building the engine leaves behind. The .NET SDK writes scripts of its own there, for its
+    // development tools, and a build machine compiles the engine before it lints.
+    '**/bin/**',
+    '**/obj/**',
     // Packages Composer installs for the WordPress plugin's checks. Some carry JavaScript of their
     // own, and none of it is this repository's to lint.
     '**/vendor/**',

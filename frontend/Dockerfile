@@ -13,17 +13,20 @@
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-FROM node:24-alpine AS build
-
-# pnpm installs itself at the version pinned in package.json, so the version this image is built
-# with is the version the repository declares and there is no second place to keep in step.
-RUN corepack enable
+FROM node:26-alpine AS build
 
 WORKDIR /build
 
+# Node brings npm and no other package manager, so npm installs the one this repository is built
+# with. What package.json names in `packageManager` is a package and its version, written as npm
+# reads them, so the version this image is built with is the version the repository declares and
+# there is no second place to keep in step.
+COPY package.json ./
+RUN npm install --global "$(node --print 'require("./package.json").packageManager')"
+
 # The manifests alone first. They change far less often than the code, so an ordinary edit reuses
 # the installed packages instead of fetching them again.
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY frontend/apps/web/package.json ./frontend/apps/web/
 COPY tracker/package.json ./tracker/
 
@@ -45,7 +48,7 @@ RUN pnpm --filter @dewiride/web build
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
-FROM node:24-alpine AS final
+FROM node:26-alpine AS final
 
 ENV NODE_ENV=production
 ENV PORT=3000

@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@11.29.1",
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=26.0.0"
   },
   "scripts": {
     "dev": "pnpm build:wordpress-plugin && pnpm --filter @dewiride/tracker build && pnpm --filter @dewiride/web dev",

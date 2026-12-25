@@ -9,6 +9,9 @@
   [0023](0023-the-dashboard-meets-its-edition-at-a-seam.md) and
   [0043](0043-what-is-out-of-date-is-proposed-not-applied.md), whose statements about a checkout
   without the two private members hold again from pnpm 11.28.4.
+- **Revised by**: [0095](0095-the-engine-runs-on-net-11-and-the-screens-on-node-26.md), under which
+  every image installs the package manager with npm, because Node no longer brings corepack. pnpm 12
+  is held only until a change of its own proves it.
 
 ## Context
 

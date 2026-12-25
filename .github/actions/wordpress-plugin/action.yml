@@ -70,7 +70,7 @@ runs:
     - name: Node
       uses: actions/setup-node@v7
       with:
-        node-version: "24"
+        node-version: "26"
 
     # Packaged by the same script the dashboard images run, so what is checked below is the archive
     # people download rather than the folder it was made from. It refuses to package when a file is

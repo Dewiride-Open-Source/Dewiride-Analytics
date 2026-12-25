@@ -9,6 +9,8 @@
 - **Revises**: [0013](0013-removing-a-website.md), whose consequence handled "the same place is
   `Asia/Calcutta` on one platform and `Asia/Kolkata` on another" by offering the stored zone beside
   the browser's own, which put one place in the list twice under two names.
+- **Revised by**: [0095](0095-the-engine-runs-on-net-11-and-the-screens-on-node-26.md), which moves
+  the engine to .NET 11 on Ubuntu 26.04, where all nineteen pairs of names were checked again.
 
 ## Context
 

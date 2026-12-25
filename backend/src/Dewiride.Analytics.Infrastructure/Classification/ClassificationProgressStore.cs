@@ -3,6 +3,7 @@ using Dewiride.Analytics.Classification;
 using Dewiride.Analytics.Domain.Classification;
 using Dewiride.Analytics.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Dewiride.Analytics.Infrastructure.Classification;
 
@@ -52,11 +53,17 @@ public sealed class ClassificationProgressStore(ControlPlaneDbContext database, 
 
             return new ClassificationBookmark(ifUnrecorded, ifUnrecorded);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException refusal) when (refusal.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation,
+        })
         {
             // Another instance started the same bookmark between the read above and this write.
             // Its value is the one to work from — which is the same value this one would have
-            // written, since both derive it from when the site was added.
+            // written, since both derive it from when the site was added. Or the site was removed
+            // in between: it has no bookmark, and the run stops where it first tries to move one.
+            // Any other failure says nothing about whether a bookmark exists, so it ends the run,
+            // and the next one asks again.
             database.ChangeTracker.Clear();
 
             var started = await FindAsync(siteId, ruleset, cancellationToken).ConfigureAwait(false);

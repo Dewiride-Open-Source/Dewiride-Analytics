@@ -54,7 +54,7 @@ catalog:
   # The major follows the Node major the images and the build run on, so the compiler describes the
   # runtime that ships rather than one that does not.
   "@types/node": 26.6.12
-  "@types/react": 19.3.3
+  "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
 
   # Presentation

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Dewiride.Analytics.Api.Contracts;
 using Dewiride.Analytics.Domain.Sites;

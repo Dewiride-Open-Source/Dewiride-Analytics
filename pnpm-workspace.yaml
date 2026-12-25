@@ -53,7 +53,7 @@ catalog:
   typescript: 6.0.3
   # The major follows the Node major the images and the build run on, so the compiler describes the
   # runtime that ships rather than one that does not.
-  "@types/node": 24.19.5
+  "@types/node": 26.6.12
   "@types/react": 19.3.3
   "@types/react-dom": 19.3.0
 

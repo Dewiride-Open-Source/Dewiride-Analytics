@@ -8,7 +8,7 @@
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS build
 
 WORKDIR /src
 
@@ -43,7 +43,7 @@ RUN dotnet publish backend/src/Dewiride.Analytics.Api/Dewiride.Analytics.Api.csp
 # the international components and the time-zone database, which forces a build to run with
 # globalization switched off — and this product buckets every site's days in that site's own time
 # zone and reports traffic by country. Neither works without them.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute AS final
 
 # The one tool added to the image, and only so the container can answer whether it is ready.
 # Without it "bring the stack up and tell me when it is usable" cannot be answered, and a

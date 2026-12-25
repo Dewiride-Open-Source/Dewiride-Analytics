@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using ClickHouse.Driver;
 using Dewiride.Analytics.Api.Contracts;
 using Dewiride.Analytics.Application.Accounts;

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Dewiride.Analytics.Api.Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
 

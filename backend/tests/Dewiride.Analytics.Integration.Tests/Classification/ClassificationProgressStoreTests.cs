@@ -136,6 +136,63 @@ public sealed class ClassificationProgressStoreTests(AnalyticsStackFixture stack
         (await CaughtUpToAsync(site.Id)).Should().BeNull();
     }
 
+    /// <summary>
+    /// A site removed as a run began on it has nowhere to keep a bookmark. The run is given the one
+    /// it asked for, and stops where it first tries to move it.
+    /// </summary>
+    [Fact]
+    public async Task A_Site_Removed_As_A_Run_Begins_Is_Given_A_Bookmark_That_Cannot_Move()
+    {
+        var removed = Guid.NewGuid();
+
+        (await ResumeAsync(removed)).Should().Be(new ClassificationBookmark(Start, Start));
+        (await AdvanceAsync(removed, Start, Start.AddHours(6))).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A bookmark the database gave up on writing, as it gives up on the loser of a deadlock, is not
+    /// one another engine wrote. Carrying on would judge the site under a bookmark nothing keeps, so
+    /// the run ends there and the next one starts it.
+    /// </summary>
+    [Fact]
+    public async Task A_Bookmark_The_Database_Gave_Up_On_Is_Started_By_The_Next_Run()
+    {
+        var site = await ControlPlaneSeed.AddSiteAsync(stack, domain: Domain());
+        var abandon = $"abandon_{site.Id:n}";
+
+        // Raised inside PostgreSQL, so that the failure reaches the store the way the driver hands
+        // over a real one, and for this site alone, since the suite shares one database.
+        await RunAsync(
+            $"""
+            CREATE FUNCTION {abandon}() RETURNS trigger LANGUAGE plpgsql AS $body$
+            BEGIN
+                RAISE EXCEPTION 'deadlock detected' USING ERRCODE = 'deadlock_detected';
+            END
+            $body$;
+
+            CREATE TRIGGER {abandon} BEFORE INSERT ON classification_progress
+            FOR EACH ROW WHEN (NEW.site_id = '{site.Id}') EXECUTE FUNCTION {abandon}();
+            """);
+
+        try
+        {
+            var starting = () => ResumeAsync(site.Id);
+
+            await starting.Should().ThrowAsync<DbUpdateException>();
+        }
+        finally
+        {
+            await RunAsync(
+                $"""
+                DROP TRIGGER {abandon} ON classification_progress;
+                DROP FUNCTION {abandon}();
+                """);
+        }
+
+        (await ResumeAsync(site.Id)).Should().Be(new ClassificationBookmark(Start, Start));
+        (await AdvanceAsync(site.Id, Start, Start.AddHours(6))).Should().BeTrue();
+    }
+
     /// <summary>Nothing can have been judged that was not read.</summary>
     [Fact]
     public async Task Judging_Further_Than_Was_Read_Is_Refused()
@@ -257,6 +314,16 @@ public sealed class ClassificationProgressStoreTests(AnalyticsStackFixture stack
 
         return await scope.ServiceProvider.GetRequiredService<IClassificationProgressStore>()
             .JudgedThroughAsync(siteId, ruleset, Cancellation.Token)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Runs statements that change the schema, which take no bound parameters.</summary>
+    private async Task RunAsync(string statements)
+    {
+        await using var scope = stack.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<ControlPlaneDbContext>().Database
+            .ExecuteSqlRawAsync(statements, Cancellation.Token)
             .ConfigureAwait(false);
     }
 

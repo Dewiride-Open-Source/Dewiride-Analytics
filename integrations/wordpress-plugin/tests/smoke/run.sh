@@ -58,7 +58,7 @@ mode="$1"
 export PLUGIN_DIR SITE_ID
 export SMOKE_SITE_ID="$SITE_ID"
 export SMOKE_DATABASE_IMAGE='mariadb:12.3'
-export SMOKE_NODE_IMAGE='node:24-alpine'
+export SMOKE_NODE_IMAGE='node:26-alpine'
 SMOKE_DATABASE_PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 export SMOKE_DATABASE_PASSWORD
 

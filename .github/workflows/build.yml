@@ -94,7 +94,7 @@ jobs:
           # The major the images are built on, stated rather than read from `engines.node` — that
           # is a range, and a range resolves to whatever is newest on the day this runs, which is
           # how a green run here and a broken image come apart without anybody changing anything.
-          node-version: "24"
+          node-version: "26"
           cache: pnpm
 
       # --frozen-lockfile rather than a plain install: a lockfile that no longer matches what the
